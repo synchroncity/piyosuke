@@ -8,6 +8,8 @@ export interface ParsedImageUrl {
   suggestedName: string;
 }
 
+export const DEFAULT_RELAY_URL = "https://piyosuke-cs-relay.zrbw.workers.dev";
+
 const HOSTNAME_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
 const BBCODE_IMG_RE = /\[img\]([\s\S]*?)\[\/img\]/i;
 
@@ -110,6 +112,22 @@ export function normalizeRelayUrl(raw: string): string | null {
 /**
  * Builds the relay fetch URL for a validated target image URL.
  */
+/**
+ * Resolves the effective CORS relay URL from persisted storage:
+ * - `"none"` explicitly disables the relay
+ * - Any valid custom URL overrides the built-in default
+ * - Missing/empty falls back to `DEFAULT_RELAY_URL`
+ */
+export function resolveEffectiveRelayUrl(
+  stored: string | null | undefined,
+  defaultRelay: string = DEFAULT_RELAY_URL,
+): string | null {
+  if (stored === "none") return null;
+  const custom = stored ? normalizeRelayUrl(stored) : null;
+  if (custom) return custom;
+  return normalizeRelayUrl(defaultRelay);
+}
+
 export function buildRelayFetchUrl(relayBase: string, targetUrl: string): string | null {
   const base = normalizeRelayUrl(relayBase);
   if (!base) return null;

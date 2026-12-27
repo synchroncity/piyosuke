@@ -11,9 +11,11 @@ import {
   type ComparisonResult,
 } from "./core/compare.ts";
 import {
+  DEFAULT_RELAY_URL,
   buildRelayFetchUrl,
   normalizeRelayUrl,
   parseImageInputUrl,
+  resolveEffectiveRelayUrl,
 } from "./core/csUrl.ts";
 import { generateDemoCharacter } from "./core/demo.ts";
 import {
@@ -194,7 +196,7 @@ class PiyosukeApp {
 
   mount(): void {
     this.initTheme();
-    this.relayUrl = normalizeRelayUrl(localStorage.getItem(RELAY_STORAGE_KEY) ?? "");
+    this.relayUrl = resolveEffectiveRelayUrl(localStorage.getItem(RELAY_STORAGE_KEY));
     this.cacheDom();
     this.syncRelayUi();
     this.inspector = new CanvasInspector(this.elCanvasViewport, {
@@ -343,13 +345,16 @@ class PiyosukeApp {
   }
 
   private syncRelayUi(): void {
+    const isDefault = this.relayUrl === DEFAULT_RELAY_URL;
     this.elRelayUrlInput.value = this.relayUrl ?? "";
     this.elRelayToggleBtn.classList.toggle("btn-active", Boolean(this.relayUrl));
     this.elRelayToggleBtn.textContent = this.relayUrl ? "Relay ✓" : "Relay…";
     if (!this.elUrlLoaderStatus.classList.contains("is-error")) {
-      this.elUrlLoaderStatus.textContent = this.relayUrl
-        ? `Relay active: ${this.relayUrl}`
-        : "Paste a direct Chicken Smoothie image URL or [img]…[/img] BBCode.";
+      this.elUrlLoaderStatus.textContent = isDefault
+        ? "Built-in Chicken Smoothie relay active — paste any public CS image URL or [img]…[/img] BBCode."
+        : this.relayUrl
+          ? `Custom relay active: ${this.relayUrl}`
+          : "Relay disabled — paste a CORS-enabled URL or re-enable under Relay…";
     }
   }
 
@@ -430,10 +435,12 @@ class PiyosukeApp {
     document.getElementById("btn-relay-save")?.addEventListener("click", () => {
       const raw = this.elRelayUrlInput.value.trim();
       if (!raw) {
-        this.relayUrl = null;
+        this.relayUrl = DEFAULT_RELAY_URL;
         localStorage.removeItem(RELAY_STORAGE_KEY);
-        this.setUrlStatus("Cleared relay URL");
+        this.elUrlLoaderStatus.classList.remove("is-error");
         this.syncRelayUi();
+        this.elRelayConfigRow.classList.add("hidden");
+        this.showToast("Restored built-in Chicken Smoothie relay");
         return;
       }
       const normalized = normalizeRelayUrl(raw);
@@ -442,18 +449,19 @@ class PiyosukeApp {
         return;
       }
       this.relayUrl = normalized;
-      localStorage.setItem(RELAY_STORAGE_KEY, normalized);
+      if (normalized === DEFAULT_RELAY_URL) localStorage.removeItem(RELAY_STORAGE_KEY);
+      else localStorage.setItem(RELAY_STORAGE_KEY, normalized);
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
       this.elRelayConfigRow.classList.add("hidden");
       this.showToast("Saved Chicken Smoothie relay URL");
     });
     document.getElementById("btn-relay-clear")?.addEventListener("click", () => {
-      this.relayUrl = null;
+      this.relayUrl = DEFAULT_RELAY_URL;
       localStorage.removeItem(RELAY_STORAGE_KEY);
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
-      this.showToast("Cleared relay URL");
+      this.showToast("Restored built-in Chicken Smoothie relay");
     });
     document.getElementById("btn-shortcut-paste")?.addEventListener("click", () => {
       void this.pasteFromClipboard();

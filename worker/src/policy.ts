@@ -34,7 +34,7 @@ export function isAllowedCsHost(hostname: string): boolean {
 /**
  * Validates a target URL to proxy: HTTPS only, default port, no credentials, CS host only.
  */
-export function validateTargetUrl(raw: string | null): TargetUrlCheck {
+export function validateTargetUrl(raw: string | null, allowHttpUpgrade = false): TargetUrlCheck {
   if (!raw || !raw.trim()) {
     return { ok: false, status: 400, error: "Missing required ?url= parameter" };
   }
@@ -46,14 +46,8 @@ export function validateTargetUrl(raw: string | null): TargetUrlCheck {
     return { ok: false, status: 400, error: "Invalid target URL" };
   }
 
-  if (parsed.protocol !== "https:") {
-    return { ok: false, status: 400, error: "Only https:// URLs are allowed" };
-  }
   if (parsed.username || parsed.password) {
     return { ok: false, status: 400, error: "Credentials in URL are not allowed" };
-  }
-  if (parsed.port && parsed.port !== "443") {
-    return { ok: false, status: 400, error: "Non-standard ports are not allowed" };
   }
   if (!isAllowedCsHost(parsed.hostname)) {
     return {
@@ -61,6 +55,21 @@ export function validateTargetUrl(raw: string | null): TargetUrlCheck {
       status: 403,
       error: "Relay only allows chickensmoothie.com image hosts",
     };
+  }
+
+  if (allowHttpUpgrade && parsed.protocol === "http:") {
+    if (parsed.port && parsed.port !== "80") {
+      return { ok: false, status: 400, error: "Non-standard ports are not allowed" };
+    }
+    parsed.protocol = "https:";
+    parsed.port = "";
+  }
+
+  if (parsed.protocol !== "https:") {
+    return { ok: false, status: 400, error: "Only https:// URLs are allowed" };
+  }
+  if (parsed.port && parsed.port !== "443") {
+    return { ok: false, status: 400, error: "Non-standard ports are not allowed" };
   }
 
   return { ok: true, url: parsed };

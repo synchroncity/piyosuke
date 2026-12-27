@@ -139,7 +139,7 @@
                 aria-label="Cloudflare Worker relay URL"
               />
               <button type="button" id="btn-relay-save" class="btn btn-xs">Save</button>
-              <button type="button" id="btn-relay-clear" class="btn btn-xs">Clear</button>
+              <button type="button" id="btn-relay-clear" class="btn btn-xs">Default</button>
             </div>
             <div id="url-loader-status" class="url-loader-status"></div>
           </div>
@@ -397,7 +397,7 @@
             </a>
           </div>
           <p class="guide-note">
-            <strong>Load by CS URL / BBCode:</strong> tap <strong>Load URL</strong> to paste a Chicken Smoothie image link or <code>[img]…[/img]</code> share code. Because CS blocks browser CORS, deploy the included Cloudflare Worker (<code>cd worker &amp;&amp; npx wrangler deploy</code>) and paste its URL under <strong>Relay…</strong> (or open Piyosuke once with <code>?relay=https://your-worker.workers.dev</code>).
+            <strong>Load by CS URL / BBCode (built-in relay):</strong> tap <strong>Load URL</strong> (or <strong>Library → + Batch CS URLs</strong>) to paste public Chicken Smoothie image links or <code>[img]…[/img]</code> share codes directly—Piyosuke routes them through its built-in Chicken Smoothie relay automatically. (For private/login-gated pages, use the iPad Shortcut or Copy → Paste.)
           </p>
         </div>
         <p style="font-size: 12px; color: var(--muted)">

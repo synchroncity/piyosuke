@@ -92,7 +92,9 @@ export default {
         } catch {
           return jsonError(502, "Invalid redirect target from upstream host", allowedOrigin);
         }
-        const hopCheck = validateTargetUrl(nextResolved);
+        // Chicken Smoothie's Oekaki endpoint issues 302 Location: http://www.chickensmoothie.com/...
+        // Safely upgrade verified CS redirect hops from http:// to https://.
+        const hopCheck = validateTargetUrl(nextResolved, true);
         if (!hopCheck.ok) {
           return jsonError(403, "Redirect target is not an allowed Chicken Smoothie host", allowedOrigin);
         }

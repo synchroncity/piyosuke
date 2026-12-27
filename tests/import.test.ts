@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  DEFAULT_RELAY_URL,
   buildRelayFetchUrl,
   isAllowedCsHost,
   normalizeRelayUrl,
   parseImageInputUrl,
+  resolveEffectiveRelayUrl,
 } from "../src/core/csUrl.ts";
 import {
   decodeBase64Image,
@@ -89,6 +91,11 @@ describe("csUrl — Chicken Smoothie URL & BBCode parsing", () => {
     expect(built).toBe(
       "https://piyosuke-cs-relay.zac.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Fpet%2F10.png",
     );
+
+    expect(resolveEffectiveRelayUrl(null)).toBe(DEFAULT_RELAY_URL);
+    expect(resolveEffectiveRelayUrl("")).toBe(DEFAULT_RELAY_URL);
+    expect(resolveEffectiveRelayUrl("none")).toBeNull();
+    expect(resolveEffectiveRelayUrl("https://custom.workers.dev/")).toBe("https://custom.workers.dev");
   });
 });
 
@@ -177,6 +184,11 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
     expect(ok.ok).toBe(true);
 
     expect(validateTargetUrl("http://www.chickensmoothie.com/pet/1.png").ok).toBe(false);
+    const upgraded = validateTargetUrl("http://www.chickensmoothie.com/oekaki/image/image.php?id=1", true);
+    expect(upgraded.ok).toBe(true);
+    if (upgraded.ok) expect(upgraded.url.protocol).toBe("https:");
+    expect(validateTargetUrl("http://evil.example/pet/1.png", true).ok).toBe(false);
+    expect(validateTargetUrl("http://www.chickensmoothie.com:8080/pet/1.png", true).ok).toBe(false);
     expect(validateTargetUrl("https://www.chickensmoothie.com:8443/pet/1.png").ok).toBe(false);
     expect(validateTargetUrl("https://u:p@www.chickensmoothie.com/pet/1.png").ok).toBe(false);
     const badHost = validateTargetUrl("https://evil.example/pet/1.png");
@@ -241,7 +253,7 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
       );
       expect(rBadRedirect.status).toBe(403);
 
-      // 4. Redirect within chickensmoothie.com -> follows & returns image with CORS + nosniff
+      // 4. Redirect within chickensmoothie.com (including CS's http:// 302) -> upgrades to https & returns image
       let callCount = 0;
       globalThis.fetch = (async (input: string | URL | Request) => {
         callCount++;
@@ -250,7 +262,7 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
           expect(u).toBe("https://www.chickensmoothie.com/pet/1.png");
           return new Response(null, {
             status: 302,
-            headers: { Location: "https://static.chickensmoothie.com/pet/1.png" },
+            headers: { Location: "http://static.chickensmoothie.com/pet/1.png" },
           });
         }
         expect(u).toBe("https://static.chickensmoothie.com/pet/1.png");
