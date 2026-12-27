@@ -518,17 +518,42 @@
               downloaded <code>.aco</code> file.
             </li>
             <li>
-              <strong>Compare WIP screenshots</strong>: switch to <strong>Compare WIP</strong>, pick a saved character,
-              load your Oekaki screenshot, and use <strong>Crop Area</strong> to box just the character (ignoring
+              <strong>Compare WIP screenshots</strong>: switch to <strong>Compare</strong>, pick a saved character,
+              load your Oekaki screenshot, and use <strong>Crop</strong> to box just the character (ignoring
               toolbars) or tap any checklist swatch to peek where it belongs on the reference.
             </li>
           </ol>
           <div class="guide-section">
-            <h4>Load directly from Chicken Smoothie</h4>
+            <h4>Import your full CS pet collection</h4>
             <p class="guide-note">
-              <strong>iPad / iPhone Share Sheet (zero server, works on logged-in pages):</strong>
-              install the signed Apple Shortcut below, then long-press any artwork on Chicken Smoothie →
-              <strong>Share → Send to Piyosuke</strong>.
+              Open <strong>Library → + Import CS Pets</strong> and drag the <strong>Send CS Pets → Piyosuke</strong>
+              bookmarklet to your bookmarks bar (or tap <strong>Copy</strong> to save it as a bookmark on iPad Safari).
+              Open any Chicken Smoothie <em>My pets</em> page (public or private) and click the bookmarklet—it scans the
+              page in your own browser (with an option to walk your other groups too) and hands the pet list straight to
+              Piyosuke, extracting lossless transparent PNGs, skipping duplicate pet art, tagging by CS group folder,
+              and skipping pets already imported when you re-run later. You can also load saved <code>.html</code> pages
+              or paste pet links/BBCode, or use <strong>Library → More ▾ → Batch CS Image URLs</strong>.
+            </p>
+          </div>
+          <div class="guide-section">
+            <h4>Where your Library lives (privacy &amp; backups)</h4>
+            <p class="guide-note">
+              <strong>100% local to your browser on this device.</strong> Your Library (pet thumbnails, extracted
+              palettes, gradients, tags, and notes) is stored only in your browser's local
+              <strong>IndexedDB</strong> storage—there are no accounts, no cloud database, and nobody else has access to
+              your collection. The built-in image relay is stateless and only fetches public Chicken Smoothie image
+              bytes so your browser can read pixel colors; it never sees your CS login cookies, private pages, or
+              Library. Because browser storage is per-device, use <strong>Library → More ▾ → Backup JSON</strong> and
+              <strong>Restore JSON</strong> to back up your collection or move it between Mac and iPad.
+            </p>
+          </div>
+          <div class="guide-section">
+            <h4>Single images from Chicken Smoothie</h4>
+            <p class="guide-note">
+              <strong>Load CS URL:</strong> paste any CS pet/Oekaki link or BBCode in <strong>Extract</strong>.
+              <br />
+              <strong>iPad / iPhone Share Sheet (works on logged-in pages):</strong> install the signed Apple Shortcut
+              below, then long-press any artwork on Chicken Smoothie → <strong>Share → Send to Piyosuke</strong>.
             </p>
             <div class="guide-actions">
               <a
@@ -540,13 +565,6 @@
                 Install “Send to Piyosuke” Shortcut (.shortcut)
               </a>
             </div>
-            <p class="guide-note">
-              <strong>Load by CS URL, BBCode, or full Pet Collection (built-in relay):</strong> tap
-              <strong>Load CS URL</strong> for single images, <strong>Library → + Import CS Pets</strong> to pull your
-              public Chicken Smoothie pet groups automatically (with lossless transparent PNGs, duplicate-art skipping,
-              and group folder tags), or <strong>+ Batch CS URLs</strong> for BBCode lists. (For private/login-gated
-              pages or off-site refs, use the iPad Shortcut or Copy → Paste.)
-            </p>
           </div>
           <p class="guide-note">
             Tip: tap <strong>Share → Add to Home Screen</strong> on iPad Safari to install Piyosuke offline, and dock it
