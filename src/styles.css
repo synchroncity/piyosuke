@@ -323,7 +323,7 @@ select {
   display: block;
 }
 
-.canvas-stage.zoom-pixelated .canvas-layer {
+.canvas-stage.zoom-pixelated .base-layer {
   image-rendering: pixelated;
 }
 
@@ -763,12 +763,6 @@ select {
   cursor: not-allowed;
 }
 
-.toast {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .toast-undo {
   border: 1px solid currentColor;
   background: transparent;
@@ -778,12 +772,13 @@ select {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .toast.visible .toast-undo {
   pointer-events: auto;
 }
+
 
 .aco-preview-strip {
   display: flex;

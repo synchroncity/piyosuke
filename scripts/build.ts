@@ -38,16 +38,21 @@ for (const file of [
 }
 
 // 3. Emit single-file standalone HTML (download & open anywhere with zero server)
-const [html, css, js] = await Promise.all([
+const [html, css, js, iconSvg] = await Promise.all([
   readFile(path.join(publicDir, "index.html"), "utf8"),
   readFile(path.join(root, "src/styles.css"), "utf8"),
   readFile(path.join(distDir, "app.js"), "utf8"),
+  readFile(path.join(publicDir, "icon.svg"), "utf8"),
 ]);
+
+const inlineIconHref = `data:image/svg+xml;base64,${Buffer.from(iconSvg, "utf8").toString("base64")}`;
 
 // Escape closing script tags safely for inline embedding
 const safeJs = js.replace(/<\/script/gi, "<\\/script");
 const standalone = html
   .replace(/<link rel="manifest"[^>]*>\s*/i, "")
+  .replace(/<link rel="apple-touch-icon"[^>]*>\s*/i, "")
+  .replace(/href="\.\/icon\.svg"/gi, `href="${inlineIconHref}"`)
   .replace(/<link rel="stylesheet" href="\.\/styles\.css"\s*\/?>/i, `<style>\n${css}\n</style>`)
   .replace(
     /<script type="module" src="\.\/app\.js"><\/script>/i,

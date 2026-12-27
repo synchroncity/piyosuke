@@ -150,6 +150,9 @@ function detectBorderBgColors(
 
   const entries = Array.from(borderCounts.entries()).sort((a, b) => b[1] - a[1]);
   const bgLabs: OKLab[] = [];
+  // Require near-exact palette match (~1-2 RGB steps) before protecting a uniform perimeter color,
+  // so blank #FFFFFF canvases are ignored even when a character has pale cream/ivory swatches (e.g. #FAF6F0).
+  const exactPaletteTolSq = Math.min(tolSq, 0.012 * 0.012);
 
   for (const [cInt, count] of entries.slice(0, 4)) {
     // Must cover at least 18% of the ROI perimeter (handles uniform canvas or 2-color checkerboard)
@@ -157,17 +160,17 @@ function detectBorderBgColors(
     const rgb = intToRgb(cInt);
     const lab = rgbToOklab(rgb.r, rgb.g, rgb.b);
 
-    // Never ignore a color that actually belongs to the active character palette or gradients
+    // Protect a border color only if it is an exact/near-exact active character swatch or gradient color
     let inPalette = false;
     for (const sw of activeSwatches) {
-      if (oklabDistSq(lab, sw.lab) <= tolSq) {
+      if (oklabDistSq(lab, sw.lab) <= exactPaletteTolSq) {
         inPalette = true;
         break;
       }
     }
     if (!inPalette) {
       for (const segs of gradSegs) {
-        if (distSqToGradientSegments(lab.L, lab.a, lab.b, segs) <= tolSq) {
+        if (distSqToGradientSegments(lab.L, lab.a, lab.b, segs) <= exactPaletteTolSq) {
           inPalette = true;
           break;
         }
@@ -386,36 +389,22 @@ export function compareWipAgainstReference(
     if (driftedColors.length >= 12) break;
 
     const foundRgb = intToRgb(cl.modeInt);
-    // Find closest ACTIVE reference swatch or gradient stop
-    let closestRefRgb: RGB = activeSwatches[0]?.rgb ?? activeGradients[0]?.stops[0]?.rgb ?? { r: 0, g: 0, b: 0 };
-    let bestDistSq = Infinity;
-
-    for (const sw of activeSwatches) {
-      const d2 = oklabDistSq(cl.lab, sw.lab);
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        closestRefRgb = sw.rgb;
-      }
-    }
-    for (const gr of activeGradients) {
-      for (const st of gr.stops) {
-        const d2 = oklabDistSq(cl.lab, st.lab);
-        if (d2 < bestDistSq) {
-          bestDistSq = d2;
-          closestRefRgb = st.rgb;
-        }
-      }
-    }
+    // Reuse findClosestReferenceColor so drifted mid-gradient pixels match intermediate .aco ramp swatches too
+    const closest = findClosestReferenceColor(foundRgb, activeSwatches, activeGradients);
+    const closestRefRgb: RGB =
+      closest?.rgb ?? activeSwatches[0]?.rgb ?? activeGradients[0]?.stops[0]?.rgb ?? { r: 0, g: 0, b: 0 };
+    const deltaE = closest ? closest.deltaE : Math.sqrt(oklabDistSq(cl.lab, rgbToOklab(closestRefRgb.r, closestRefRgb.g, closestRefRgb.b)));
 
     driftedColors.push({
       foundRgb,
       foundHex: rgbToHex(foundRgb),
       closestRefRgb,
       closestRefHex: rgbToHex(closestRefRgb),
-      deltaE: Math.sqrt(bestDistSq),
+      deltaE,
       pixelCount: cl.count,
       coverage: opaquePixels > 0 ? cl.count / opaquePixels : 0,
     });
+
   }
 
   return {

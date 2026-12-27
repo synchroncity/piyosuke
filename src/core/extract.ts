@@ -85,6 +85,34 @@ export interface ExtractionResult {
 }
 
 export const GRADIENT_OWNER_OFFSET = 10000;
+export const MAX_DISPLAY_DIM = 4096;
+export const MAX_DISPLAY_PIXELS = 16_000_000;
+
+/**
+ * Caps 2D canvas display dimensions to stay safely within iPadOS WebKit's
+ * 16.7 MP (4096x4096) backing-store ceiling while preserving aspect ratio.
+ */
+export function computeDisplayDimensions(
+  width: number,
+  height: number,
+  maxDim: number = MAX_DISPLAY_DIM,
+  maxPixels: number = MAX_DISPLAY_PIXELS,
+): { width: number; height: number; scaled: boolean } {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  let scale = Math.min(1, maxDim / Math.max(w, h));
+  const area = w * h;
+  if (area * scale * scale > maxPixels) {
+    scale = Math.min(scale, Math.sqrt(maxPixels / area));
+  }
+  if (scale >= 1) return { width: w, height: h, scaled: false };
+  return {
+    width: Math.max(1, Math.floor(w * scale)),
+    height: Math.max(1, Math.floor(h * scale)),
+    scaled: true,
+  };
+}
+
 
 interface SmoothRegion {
   pixels: Int32Array;

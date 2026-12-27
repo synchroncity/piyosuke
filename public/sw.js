@@ -1,4 +1,4 @@
-const CACHE_NAME = "piyosuke-v17";
+const CACHE_NAME = "piyosuke-v18";
 
 const ASSETS = [
   "./",
@@ -26,18 +26,30 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const FETCH_TIMEOUT_MS = 4000;
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
+    (async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      try {
+        const res = await fetch(event.request, { signal: controller.signal });
+        clearTimeout(timer);
         if (res.ok) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return res;
-      })
-      .catch(() => caches.match(event.request)),
+      } catch {
+        clearTimeout(timer);
+        const cached = await caches.match(event.request, { ignoreSearch: true });
+        if (cached) return cached;
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      }
+    })(),
   );
 });
+

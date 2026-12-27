@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { formatChickenSmoothieBBCode, formatHexList, readAco, writeAcoV1 } from "../src/core/aco.ts";
 import { compareWipAgainstReference, findClosestReferenceColor } from "../src/core/compare.ts";
 import { DEMO_EXPECTED_HEX, generateDemoCharacter } from "../src/core/demo.ts";
-import { extractPaletteAndGradients, sampleGradientSwatches } from "../src/core/extract.ts";
+import {
+  computeDisplayDimensions,
+  extractPaletteAndGradients,
+  sampleGradientSwatches,
+} from "../src/core/extract.ts";
 import {
   contrastInk,
   lerpRgbInOklab,
@@ -561,5 +565,113 @@ describe("CanvasInspector loupe coordinate mapping", () => {
     const touchPos = computeLoupePosition(200, 320, 50, 100, 400, 0, 0, true);
     const mousePos = computeLoupePosition(200, 320, 50, 100, 400, 0, 0, false);
     expect(touchPos.top).toBeLessThan(mousePos.top);
+  });
+});
+
+describe("Pass-2 review hardening (display cap, Ignore BG off-white, mid-gradient drift)", () => {
+  test("computeDisplayDimensions caps >4096px and >16MP images for iPadOS Safari while preserving small images", () => {
+    expect(computeDisplayDimensions(1200, 900)).toEqual({ width: 1200, height: 900, scaled: false });
+    expect(computeDisplayDimensions(4096, 3000)).toEqual({ width: 4096, height: 3000, scaled: false });
+
+    const hugeSquare = computeDisplayDimensions(6000, 6000);
+    expect(hugeSquare.scaled).toBe(true);
+    expect(hugeSquare.width).toBeLessThanOrEqual(4096);
+    expect(hugeSquare.width * hugeSquare.height).toBeLessThanOrEqual(16_000_000);
+
+    const widePrint = computeDisplayDimensions(8000, 4000);
+    expect(widePrint.scaled).toBe(true);
+    expect(widePrint.width).toBe(4096);
+    expect(widePrint.height).toBe(2048);
+  });
+
+  test("ignoreCanvasBg ignores blank #FFFFFF canvas even when character has pale ivory #FAF6F0 swatch", () => {
+    const ivory = parseHex("#FAF6F0")!;
+    const swabs = [
+      {
+        id: "ivory",
+        rgb: ivory,
+        hex: "#FAF6F0",
+        lab: rgbToOklab(ivory.r, ivory.g, ivory.b),
+        pixelCount: 500,
+        coverage: 0.5,
+        role: "fill" as const,
+        included: true,
+      },
+    ];
+
+    // Blank #FFFFFF Oekaki canvas (100x100)
+    const w = 100;
+    const h = 100;
+    const blankWhite = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      blankWhite[i * 4] = 255;
+      blankWhite[i * 4 + 1] = 255;
+      blankWhite[i * 4 + 2] = 255;
+      blankWhite[i * 4 + 3] = 255;
+    }
+
+    const cmp = compareWipAgainstReference(blankWhite, w, h, swabs, [], {
+      ignoreCanvasBg: true,
+      matchTolerance: 0.032,
+    });
+    // Blank #FFFFFF canvas MUST be ignored, NOT counted as matching #FAF6F0!
+    expect(cmp.ignoredBgPixels).toBe(w * h);
+    expect(cmp.opaquePixels).toBe(0);
+    expect(cmp.usedSwatchIds.has("ivory")).toBe(false);
+
+    // By contrast, an exact #FFFFFF active swatch IS protected when the canvas matches it identically
+    const exactWhite = {
+      id: "white",
+      rgb: { r: 255, g: 255, b: 255 },
+      hex: "#FFFFFF",
+      lab: rgbToOklab(255, 255, 255),
+      pixelCount: 500,
+      coverage: 0.5,
+      role: "fill" as const,
+      included: true,
+    };
+    const cmpExact = compareWipAgainstReference(blankWhite, w, h, [exactWhite], [], {
+      ignoreCanvasBg: true,
+      matchTolerance: 0.032,
+    });
+    expect(cmpExact.ignoredBgPixels).toBe(0);
+    expect(cmpExact.usedSwatchIds.has("white")).toBe(true);
+  });
+
+  test("driftedColors points drifted mid-gradient pixels to intermediate .aco ramp swatches, not only endpoints", () => {
+    const startRgb = parseHex("#FF0000")!;
+    const endRgb = parseHex("#0000FF")!;
+    const grad = {
+      id: "g1",
+      kind: "linear" as const,
+      interpSpace: "srgb" as const,
+      angleDeg: 0,
+      pixelCount: 5000,
+      coverage: 0.5,
+      stops: [
+        { t: 0, rgb: startRgb, hex: "#FF0000", lab: rgbToOklab(startRgb.r, startRgb.g, startRgb.b) },
+        { t: 1, rgb: endRgb, hex: "#0000FF", lab: rgbToOklab(endRgb.r, endRgb.g, endRgb.b) },
+      ],
+      rampSteps: 5 as const, // includes #800080 midpoint!
+      included: true,
+    };
+
+    // Draw a drifted muted purple (#7A527A) patch — off-gradient (ΔE > 0.08) yet much closer to midpoint #800080 than endpoints
+    const drifted = parseHex("#7A527A")!;
+    const w = 40;
+    const h = 40;
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      rgba[i * 4] = drifted.r;
+      rgba[i * 4 + 1] = drifted.g;
+      rgba[i * 4 + 2] = drifted.b;
+      rgba[i * 4 + 3] = 255;
+    }
+
+    const cmp = compareWipAgainstReference(rgba, w, h, [], [grad], { ignoreCanvasBg: false });
+    expect(cmp.driftedColors.length).toBeGreaterThan(0);
+    const top = cmp.driftedColors[0]!;
+    // Must recommend the intermediate ramp swatch (#800080), not raw endpoint #FF0000 or #0000FF
+    expect(top.closestRefHex).toBe("#800080");
   });
 });

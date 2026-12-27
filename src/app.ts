@@ -26,6 +26,7 @@ import {
 } from "./core/csUrl.ts";
 import { generateDemoCharacter } from "./core/demo.ts";
 import {
+  computeDisplayDimensions,
   extractPaletteAndGradients,
   GRADIENT_OWNER_OFFSET,
   sampleGradientSwatches,
@@ -138,6 +139,7 @@ class PiyosukeApp {
   private companionHighlightSwatchId: string | null = null;
   private cropNudgeDismissed = false;
   private toastTimer: number | null = null;
+  private toastClearTimer: number | null = null;
 
   // Key DOM refs
   private elModeExtract!: HTMLButtonElement;
@@ -1398,14 +1400,17 @@ class PiyosukeApp {
   private async loadImageFile(file: Blob, target: "ref" | "wip", fallbackName?: string): Promise<void> {
     try {
       const bitmap = await createImageBitmap(file);
-      const fullW = Math.max(1, bitmap.width);
-      const fullH = Math.max(1, bitmap.height);
+      const displayDims = computeDisplayDimensions(bitmap.width, bitmap.height);
+      const fullW = displayDims.width;
+      const fullH = displayDims.height;
 
-      // 1. Decode exact full-resolution sRGB pixels for display & 9x9 Loupe (no blurring!)
+      // 1. Decode exact full-resolution sRGB pixels for display & 9x9 Loupe,
+      //    capped safely within iPadOS WebKit's 16.7 MP (4096x4096) canvas ceiling.
       const fullCanvas = document.createElement("canvas");
       fullCanvas.width = fullW;
       fullCanvas.height = fullH;
       const fullCtx = fullCanvas.getContext("2d", { colorSpace: "srgb" })!;
+      if (displayDims.scaled) fullCtx.imageSmoothingEnabled = false;
       fullCtx.drawImage(bitmap, 0, 0, fullW, fullH);
       const fullRgba = fullCtx.getImageData(0, 0, fullW, fullH).data;
 
@@ -1545,9 +1550,24 @@ class PiyosukeApp {
 
   private runExtraction(): void {
     if (!this.refImage) return;
-    // Preserve custom swatches, labels, and explicit exclusions across tolerance adjustments
+    // Preserve custom swatches, labels, explicit exclusions, gradient settings, and highlight lock across tolerance drags
     const customSwatches = this.swatches.filter((s) => s.role === "custom");
     const prevByHex = new Map(this.swatches.map((s) => [s.hex, s]));
+    const prevGradients = this.gradients;
+    let lockedSwatchHex: string | null = null;
+    let lockedGradKey: string | null = null;
+    if (this.lockedHighlightOwner !== null && this.extraction) {
+      if (this.lockedHighlightOwner >= GRADIENT_OWNER_OFFSET) {
+        const gIdx = this.lockedHighlightOwner - GRADIENT_OWNER_OFFSET;
+        const prevG = this.extraction.gradients[gIdx];
+        if (prevG && prevG.stops.length > 0) {
+          lockedGradKey = `${prevG.stops[0]!.hex}->${prevG.stops[prevG.stops.length - 1]!.hex}`;
+        }
+      } else {
+        const prevS = this.extraction.swatches[this.lockedHighlightOwner];
+        if (prevS) lockedSwatchHex = prevS.hex;
+      }
+    }
 
     const res = extractPaletteAndGradients(
       this.refImage.analysisRgba,
@@ -1565,6 +1585,37 @@ class PiyosukeApp {
         if (prev.label) sw.label = prev.label;
         sw.included = prev.included;
       }
+    }
+
+    // Preserve gradient rampSteps & included toggles by matching endpoint hex pairs
+    const prevGradByKey = new Map<string, DetectedGradient>();
+
+    for (const pg of prevGradients) {
+      if (pg.stops.length > 0) {
+        prevGradByKey.set(`${pg.stops[0]!.hex}->${pg.stops[pg.stops.length - 1]!.hex}`, pg);
+      }
+    }
+    for (const ng of res.gradients) {
+      if (ng.stops.length > 0) {
+        const matched = prevGradByKey.get(`${ng.stops[0]!.hex}->${ng.stops[ng.stops.length - 1]!.hex}`);
+        if (matched) {
+          ng.rampSteps = matched.rampSteps;
+          ng.included = matched.included;
+        }
+      }
+    }
+
+    // Remap lockedHighlightOwner to the new index, or clear if removed
+    if (lockedSwatchHex !== null) {
+      const nextIdx = res.swatches.findIndex((s) => s.hex === lockedSwatchHex);
+      this.lockedHighlightOwner = nextIdx >= 0 ? nextIdx : null;
+    } else if (lockedGradKey !== null) {
+      const nextGIdx = res.gradients.findIndex(
+        (g) => g.stops.length > 0 && `${g.stops[0]!.hex}->${g.stops[g.stops.length - 1]!.hex}` === lockedGradKey,
+      );
+      this.lockedHighlightOwner = nextGIdx >= 0 ? GRADIENT_OWNER_OFFSET + nextGIdx : null;
+    } else {
+      this.lockedHighlightOwner = null;
     }
 
     this.extraction = res;
@@ -1653,6 +1704,13 @@ class PiyosukeApp {
     const showingRefInCompare = isCompare && this.peekRefInCompare && this.refImage !== null;
     const active = showingRefInCompare ? this.refImage : isCompare ? this.wipImage : this.refImage;
     const activeRoi = showingRefInCompare ? null : isCompare ? this.wipRoiDisplay : this.refRoiDisplay;
+
+    // Never leave Crop Box active while peeking Original Ref or when no image is loaded
+    if ((showingRefInCompare || !active) && this.cropMode) {
+      this.cropMode = false;
+      this.inspector.setCropMode(false);
+      this.elCropRoiBtn.classList.remove("btn-active");
+    }
 
     this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open Drawing…" : "Open…";
     this.elCanvasPanel.classList.toggle("is-empty", !active);
@@ -1763,9 +1821,9 @@ class PiyosukeApp {
       return;
     }
 
-    // In extract mode (or peeking reference): copy hex, and if loupe mode is active also pin as custom swatch
+    // In extract mode (or peeking reference): copy hex, and if eyedropper is active also pin as custom swatch
     const copied = this.formatHexForCopy(sample.hex);
-    if (this.loupeMode && this.mode === "extract") {
+    if (this.loupeMode && (this.mode === "extract" || this.peekRefInCompare)) {
       this.addCustomSwatch(sample.rgb);
       void this.copyText(copied, `Pinned & copied ${copied}`);
     } else {
@@ -1877,6 +1935,15 @@ class PiyosukeApp {
   }
 
   private showToast(message: string, undoAction?: { label: string; onUndo: () => void }): void {
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    if (this.toastClearTimer !== null) {
+      window.clearTimeout(this.toastClearTimer);
+      this.toastClearTimer = null;
+    }
+
     this.elToast.innerHTML = "";
     const span = document.createElement("span");
     span.textContent = message;
@@ -1890,15 +1957,20 @@ class PiyosukeApp {
       btn.addEventListener("click", () => {
         undoAction.onUndo();
         this.elToast.classList.remove("visible");
+        this.elToast.innerHTML = "";
       });
       this.elToast.appendChild(btn);
     }
 
     this.elToast.classList.add("visible");
-    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(
       () => {
         this.elToast.classList.remove("visible");
+        this.toastClearTimer = window.setTimeout(() => {
+          if (!this.elToast.classList.contains("visible")) {
+            this.elToast.innerHTML = "";
+          }
+        }, 220);
       },
       undoAction ? 5000 : 2400,
     );
@@ -2047,20 +2119,32 @@ class PiyosukeApp {
         const acts = document.createElement("div");
         acts.className = "swatch-actions";
 
+        const restoreSwatchBtnFocus = (swatchId: string, action: string): void => {
+          const target = this.elSwatchGrid.querySelector<HTMLButtonElement>(
+            `button[data-swatch-id="${CSS.escape(swatchId)}"][data-swatch-action="${action}"]`,
+          );
+          if (target && !target.disabled) target.focus();
+        };
+
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
         toggleBtn.className = "mini-btn";
+        toggleBtn.dataset.swatchId = sw.id;
+        toggleBtn.dataset.swatchAction = "toggle";
         toggleBtn.title = sw.included ? "Exclude from .aco & Compare" : "Include in .aco & Compare";
         toggleBtn.setAttribute("aria-label", toggleBtn.title);
         toggleBtn.textContent = sw.included ? "✓" : "○";
         toggleBtn.addEventListener("click", () => {
           sw.included = !sw.included;
           this.onPaletteMutated();
+          restoreSwatchBtnFocus(sw.id, "toggle");
         });
 
         const upBtn = document.createElement("button");
         upBtn.type = "button";
         upBtn.className = "mini-btn";
+        upBtn.dataset.swatchId = sw.id;
+        upBtn.dataset.swatchAction = "up";
         upBtn.title = "Move earlier";
         upBtn.setAttribute("aria-label", "Move earlier");
         upBtn.textContent = "↑";
@@ -2072,11 +2156,14 @@ class PiyosukeApp {
           this.swatches[idx] = tmp;
           this.renderExportBar();
           this.renderPaletteLists();
+          restoreSwatchBtnFocus(sw.id, "up");
         });
 
         const downBtn = document.createElement("button");
         downBtn.type = "button";
         downBtn.className = "mini-btn";
+        downBtn.dataset.swatchId = sw.id;
+        downBtn.dataset.swatchAction = "down";
         downBtn.title = "Move later";
         downBtn.setAttribute("aria-label", "Move later");
         downBtn.textContent = "↓";
@@ -2088,6 +2175,7 @@ class PiyosukeApp {
           this.swatches[idx] = tmp;
           this.renderExportBar();
           this.renderPaletteLists();
+          restoreSwatchBtnFocus(sw.id, "down");
         });
 
         const delBtn = document.createElement("button");
@@ -2416,7 +2504,11 @@ class PiyosukeApp {
         ? `${sw.hex} found in your drawing — tap to copy${ownerIdx !== -1 ? " & locate on reference" : ""}`
         : `${sw.hex} not yet used — tap to copy${ownerIdx !== -1 ? " & locate on reference" : ""}`;
       const labelSuffix = sw.label ? ` ${sw.label}` : "";
-      chip.innerHTML = `<span class="sample-dot" style="background:${sw.hex}"></span>${used ? "✓" : "○"} ${sw.hex}${labelSuffix}`;
+      const dot = document.createElement("span");
+      dot.className = "sample-dot";
+      dot.style.background = sw.hex;
+      chip.append(dot, document.createTextNode(`${used ? "✓" : "○"} ${sw.hex}${labelSuffix}`));
+
       chip.addEventListener("click", () => {
         const copied = this.formatHexForCopy(sw.hex);
         void this.copyText(copied, `Copied ${copied}`);
