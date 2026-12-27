@@ -41,6 +41,12 @@
           <button type="button" id="tab-compare" class="mode-tab" role="tab" aria-selected="false">
             Compare WIP
           </button>
+          <button type="button" id="tab-library" class="mode-tab" role="tab" aria-selected="false">
+            Library <span id="library-count-badge" class="tab-badge">0</span>
+          </button>
+          <button type="button" id="tab-companion" class="mode-tab" role="tab" aria-selected="false">
+            Companion
+          </button>
         </div>
 
         <div class="topbar-actions">
@@ -53,7 +59,7 @@
         </div>
       </header>
 
-      <main class="workspace">
+      <main id="workspace-studio" class="workspace">
         <!-- Left column: Reference / WIP Canvas Inspector -->
         <section class="panel canvas-panel" aria-label="Artwork inspector">
           <div class="panel-header">
@@ -69,8 +75,11 @@
               <button type="button" id="btn-loupe" class="btn btn-xs" title="Drag/touch 9×9 pixel loupe to sample exact full-res hex">
                 Loupe
               </button>
-              <button type="button" id="btn-crop-roi" class="btn btn-xs hidden" title="Drag box around character to ignore Oekaki toolbars & UI chrome">
+              <button type="button" id="btn-crop-roi" class="btn btn-xs hidden" title="Drag box around one character (on litter/ref sheet or Oekaki screenshot)">
                 Crop Area
+              </button>
+              <button type="button" id="btn-clear-crop" class="btn btn-xs btn-soft hidden" title="Reset crop to full image">
+                Clear Crop
               </button>
               <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Toggle between WIP canvas and Reference artwork">
                 Peek Ref
@@ -177,13 +186,54 @@
               <button type="button" id="btn-export-aco" class="btn btn-primary" disabled>
                 Download .aco for ChickenPaint
               </button>
+              <button type="button" id="btn-save-character" class="btn btn-soft" disabled title="Save curated palette &amp; labels to your local Character Library">
+                Save to Library
+              </button>
             </div>
+            <div id="save-char-panel" class="save-char-panel hidden">
+              <form id="save-char-form" class="save-char-form">
+                <input
+                  id="char-name-input"
+                  class="url-loader-input"
+                  type="text"
+                  maxlength="60"
+                  placeholder="Character name (e.g. Luna)"
+                  aria-label="Character name"
+                  required
+                />
+                <input
+                  id="char-tags-input"
+                  class="url-loader-input"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Tags (comma-separated, e.g. Main OCs, Wolf)"
+                  aria-label="Character tags"
+                />
+                <input
+                  id="char-notes-input"
+                  class="url-loader-input"
+                  type="text"
+                  maxlength="240"
+                  placeholder="Notes (optional, e.g. Multiply 30% shading)"
+                  aria-label="Character notes"
+                />
+                <div class="toolbar-row">
+                  <button type="submit" id="btn-save-char-submit" class="btn btn-xs btn-primary">Save</button>
+                  <button type="button" id="btn-save-char-copy" class="btn btn-xs hidden">Save as New</button>
+                  <button type="button" id="btn-save-char-cancel" class="btn btn-xs">Cancel</button>
+                </div>
+              </form>
+            </div>
+            <div id="active-char-pill" class="active-char-pill hidden"></div>
             <div class="export-secondary-row">
               <button type="button" id="btn-copy-hex" class="btn" disabled>Copy Hexes</button>
               <button type="button" id="btn-toggle-hash" class="btn" title="Toggle # prefix when copying hex codes">
                 Format: #HEX
               </button>
               <button type="button" id="btn-copy-bbcode" class="btn" disabled>Copy CS BBCode</button>
+              <button type="button" id="btn-export-card" class="btn" disabled title="Export shareable Reference Palette Card PNG">
+                Palette Card PNG
+              </button>
             </div>
             <div id="aco-preview-strip" class="aco-preview-strip hidden" aria-label="ChickenPaint swatch order preview"></div>
             <p class="export-hint">
@@ -235,12 +285,88 @@
           </section>
         </div>
       </main>
+
+      <!-- Character Library View -->
+      <section id="view-library" class="library-view hidden" aria-label="Character Library">
+        <div class="panel">
+          <div class="panel-header library-toolbar">
+            <div class="library-search-wrap">
+              <input
+                id="lib-search"
+                class="url-loader-input"
+                type="search"
+                placeholder="Search name, tag, swatch label, or #hex…"
+                aria-label="Search saved characters"
+              />
+            </div>
+            <div class="toolbar-row">
+              <button type="button" id="btn-lib-batch-files" class="btn btn-xs btn-primary">
+                + Batch Images / .aco
+              </button>
+              <button type="button" id="btn-lib-batch-urls" class="btn btn-xs">
+                + Batch CS URLs
+              </button>
+              <button type="button" id="btn-lib-export-json" class="btn btn-xs">Backup JSON</button>
+              <button type="button" id="btn-lib-import-json" class="btn btn-xs">Restore JSON</button>
+            </div>
+          </div>
+
+          <div id="lib-batch-url-panel" class="url-loader-bar hidden">
+            <textarea
+              id="lib-batch-url-textarea"
+              class="batch-url-textarea"
+              rows="4"
+              placeholder="Paste multiple Chicken Smoothie [url=...][img]...[/img][/url] BBCode lines or image URLs (one per line)…"
+              aria-label="Batch Chicken Smoothie URLs or BBCode"
+            ></textarea>
+            <div class="toolbar-row">
+              <button type="button" id="btn-lib-batch-url-run" class="btn btn-xs btn-primary">
+                Import All into Library
+              </button>
+              <button type="button" id="btn-lib-batch-url-close" class="btn btn-xs">Close</button>
+              <span id="lib-batch-url-status" class="url-loader-status"></span>
+            </div>
+          </div>
+
+          <div id="lib-tag-chips" class="lib-tag-chips"></div>
+
+          <div id="lib-pack-bar" class="lib-pack-bar hidden">
+            <span id="lib-pack-summary">0 selected</span>
+            <div class="toolbar-row">
+              <button type="button" id="btn-lib-pack-aco" class="btn btn-xs btn-primary">
+                Download Pack .aco
+              </button>
+              <button type="button" id="btn-lib-pack-bbcode" class="btn btn-xs">Copy Pack BBCode</button>
+              <button type="button" id="btn-lib-pack-clear" class="btn btn-xs">Clear</button>
+            </div>
+          </div>
+
+          <div id="lib-grid" class="lib-grid"></div>
+        </div>
+      </section>
+
+      <!-- Compact Drawing Companion View (ideal for iPad Split View / Slide Over alongside Oekaki) -->
+      <section id="view-companion" class="companion-view hidden" aria-label="Drawing Companion">
+        <div class="panel companion-panel">
+          <div class="panel-header companion-header">
+            <select id="companion-char-select" class="companion-select" aria-label="Choose character palette"></select>
+            <div class="toolbar-row">
+              <button type="button" id="btn-companion-aco" class="btn btn-xs btn-primary">Download .aco</button>
+              <button type="button" id="btn-companion-card" class="btn btn-xs">Card PNG</button>
+              <button type="button" id="btn-companion-hash" class="btn btn-xs">Format: #HEX</button>
+            </div>
+          </div>
+          <div id="companion-body" class="companion-body"></div>
+        </div>
+      </section>
     </div>
 
     <!-- Hidden file inputs -->
     <input id="file-input" type="file" accept="image/*" class="hidden" />
     <input id="wip-file-input" type="file" accept="image/*" class="hidden" />
     <input id="aco-input" type="file" accept=".aco" class="hidden" />
+    <input id="batch-file-input" type="file" accept="image/*,.aco" multiple class="hidden" />
+    <input id="lib-json-input" type="file" accept=".json,.piyosuke.json,application/json" class="hidden" />
 
     <!-- Oekaki Guide Modal -->
     <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">

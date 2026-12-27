@@ -25,7 +25,21 @@ import {
   type ExtractionResult,
 } from "./core/extract.ts";
 import { decodeBase64Image, parseInboundHandoff } from "./core/handoff.ts";
+import {
+  buildMultiCharacterAcoPack,
+  collectAllTags,
+  collectCharacterAcoColors,
+  extractBatchImageUrls,
+  filterLibraryCharacters,
+  mergeLibraryCharacters,
+  normalizeTags,
+  parseLibraryBundle,
+  serializeLibraryBundle,
+  type SavedCharacter,
+} from "./core/library.ts";
 import { contrastInk, parseHex, rgbToHex, rgbToOklab, type RGB } from "./core/oklab.ts";
+import { renderPaletteCardCanvas } from "./core/paletteCard.ts";
+import { LibraryDb } from "./storage/libraryDb.ts";
 import { CanvasInspector, type BackdropMode, type SampledPixel } from "./ui/canvasView.ts";
 
 interface LoadedImage {
@@ -40,7 +54,7 @@ interface LoadedImage {
   analysisRgba: Uint8ClampedArray;
 }
 
-type AppMode = "extract" | "compare";
+type AppMode = "extract" | "compare" | "library" | "companion";
 
 const MAX_ANALYSIS_DIM = 1024;
 const RELAY_STORAGE_KEY = "piyosuke-relay-url";
@@ -58,10 +72,20 @@ class PiyosukeApp {
   private mergeTolerance = 0.022;
   private compareTolerance = 0.032;
   private ignoreCanvasBg = true;
+  private refRoiDisplay: CompareRegion | null = null;
   private wipRoiDisplay: CompareRegion | null = null;
   private cropMode = false;
   private peekRefInCompare = false;
   private peekRefLabel = "";
+
+  // Character Library state (persisted in IndexedDB)
+  private libraryDb = new LibraryDb();
+  private library: SavedCharacter[] = [];
+  private activeCharacterId: string | null = null;
+  private activeSourceUrl: string | undefined = undefined;
+  private selectedLibraryIds = new Set<string>();
+  private librarySearch = "";
+  private libraryActiveTag: string | null = null;
 
   private showHeatmap = true;
   private lockedHighlightOwner: number | null = null;
@@ -78,10 +102,17 @@ class PiyosukeApp {
   // Key DOM refs
   private elModeExtract!: HTMLButtonElement;
   private elModeCompare!: HTMLButtonElement;
+  private elModeLibrary!: HTMLButtonElement;
+  private elModeCompanion!: HTMLButtonElement;
+  private elLibraryBadge!: HTMLElement;
   private elThemeBtn!: HTMLButtonElement;
   private elHelpBtn!: HTMLButtonElement;
   private elHelpModal!: HTMLDivElement;
   private elHelpCloseBtn!: HTMLButtonElement;
+
+  private elWorkspaceStudio!: HTMLElement;
+  private elViewLibrary!: HTMLElement;
+  private elViewCompanion!: HTMLElement;
 
   private elCanvasTitle!: HTMLElement;
   private elCanvasViewport!: HTMLDivElement;
@@ -96,10 +127,13 @@ class PiyosukeApp {
   private elFileInput!: HTMLInputElement;
   private elAcoInput!: HTMLInputElement;
   private elWipFileInput!: HTMLInputElement;
+  private elBatchFileInput!: HTMLInputElement;
+  private elLibJsonInput!: HTMLInputElement;
   private elCanvasFooterInfo!: HTMLElement;
   private elLiveSample!: HTMLElement;
   private elLoupeBtn!: HTMLButtonElement;
   private elCropRoiBtn!: HTMLButtonElement;
+  private elClearCropBtn!: HTMLButtonElement;
   private elPeekRefBtn!: HTMLButtonElement;
   private elHeatmapBtn!: HTMLButtonElement;
   private elClearHighlightBtn!: HTMLButtonElement;
@@ -118,10 +152,35 @@ class PiyosukeApp {
   private elExtractRail!: HTMLDivElement;
   private elCompareRail!: HTMLDivElement;
   private elExportAcoBtn!: HTMLButtonElement;
+  private elSaveCharBtn!: HTMLButtonElement;
+  private elSaveCharPanel!: HTMLDivElement;
+  private elSaveCharForm!: HTMLFormElement;
+  private elCharNameInput!: HTMLInputElement;
+  private elCharTagsInput!: HTMLInputElement;
+  private elCharNotesInput!: HTMLInputElement;
+  private elSaveCharCopyBtn!: HTMLButtonElement;
+  private elActiveCharPill!: HTMLDivElement;
   private elCopyHexBtn!: HTMLButtonElement;
   private elToggleHashBtn!: HTMLButtonElement;
   private elCopyBbBtn!: HTMLButtonElement;
+  private elExportCardBtn!: HTMLButtonElement;
   private elAcoPreviewStrip!: HTMLDivElement;
+
+  // Library & Companion DOM refs
+  private elLibSearch!: HTMLInputElement;
+  private elLibTagChips!: HTMLDivElement;
+  private elLibPackBar!: HTMLDivElement;
+  private elLibPackSummary!: HTMLElement;
+  private elLibGrid!: HTMLDivElement;
+  private elLibBatchUrlPanel!: HTMLDivElement;
+  private elLibBatchUrlTextarea!: HTMLTextAreaElement;
+  private elLibBatchUrlStatus!: HTMLElement;
+  private elLibBatchUrlRunBtn!: HTMLButtonElement;
+  private elCompanionSelect!: HTMLSelectElement;
+  private elCompanionAcoBtn!: HTMLButtonElement;
+  private elCompanionCardBtn!: HTMLButtonElement;
+  private elCompanionHashBtn!: HTMLButtonElement;
+  private elCompanionBody!: HTMLDivElement;
   private elSwatchCount!: HTMLElement;
   private elGradientCount!: HTMLElement;
   private elSwatchGrid!: HTMLDivElement;
@@ -146,7 +205,16 @@ class PiyosukeApp {
     this.bindEvents();
     this.registerServiceWorker();
     this.renderAll();
+    void this.loadLibraryFromDb();
     void this.handleInboundHandoff();
+  }
+
+  private async loadLibraryFromDb(): Promise<void> {
+    this.library = await this.libraryDb.listCharacters();
+    this.renderLibraryBadge();
+    this.renderLibraryView();
+    this.renderCompanionView();
+    this.renderComparePanel();
   }
 
   private initTheme(): void {
@@ -160,10 +228,17 @@ class PiyosukeApp {
     const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     this.elModeExtract = $("tab-extract");
     this.elModeCompare = $("tab-compare");
+    this.elModeLibrary = $("tab-library");
+    this.elModeCompanion = $("tab-companion");
+    this.elLibraryBadge = $("library-count-badge");
     this.elThemeBtn = $("btn-theme");
     this.elHelpBtn = $("btn-help");
     this.elHelpModal = $("help-modal");
     this.elHelpCloseBtn = $("btn-help-close");
+
+    this.elWorkspaceStudio = $("workspace-studio");
+    this.elViewLibrary = $("view-library");
+    this.elViewCompanion = $("view-companion");
 
     this.elCanvasTitle = $("canvas-title");
     this.elCanvasViewport = $("canvas-viewport");
@@ -178,10 +253,13 @@ class PiyosukeApp {
     this.elFileInput = $("file-input");
     this.elAcoInput = $("aco-input");
     this.elWipFileInput = $("wip-file-input");
+    this.elBatchFileInput = $("batch-file-input");
+    this.elLibJsonInput = $("lib-json-input");
     this.elCanvasFooterInfo = $("canvas-footer-info");
     this.elLiveSample = $("live-sample");
     this.elLoupeBtn = $("btn-loupe");
     this.elCropRoiBtn = $("btn-crop-roi");
+    this.elClearCropBtn = $("btn-clear-crop");
     this.elPeekRefBtn = $("btn-peek-ref");
     this.elHeatmapBtn = $("btn-heatmap");
     this.elClearHighlightBtn = $("btn-clear-highlight");
@@ -200,10 +278,34 @@ class PiyosukeApp {
     this.elExtractRail = $("rail-extract");
     this.elCompareRail = $("rail-compare");
     this.elExportAcoBtn = $("btn-export-aco");
+    this.elSaveCharBtn = $("btn-save-character");
+    this.elSaveCharPanel = $("save-char-panel");
+    this.elSaveCharForm = $("save-char-form");
+    this.elCharNameInput = $("char-name-input");
+    this.elCharTagsInput = $("char-tags-input");
+    this.elCharNotesInput = $("char-notes-input");
+    this.elSaveCharCopyBtn = $("btn-save-char-copy");
+    this.elActiveCharPill = $("active-char-pill");
     this.elCopyHexBtn = $("btn-copy-hex");
     this.elToggleHashBtn = $("btn-toggle-hash");
     this.elCopyBbBtn = $("btn-copy-bbcode");
+    this.elExportCardBtn = $("btn-export-card");
     this.elAcoPreviewStrip = $("aco-preview-strip");
+
+    this.elLibSearch = $("lib-search");
+    this.elLibTagChips = $("lib-tag-chips");
+    this.elLibPackBar = $("lib-pack-bar");
+    this.elLibPackSummary = $("lib-pack-summary");
+    this.elLibGrid = $("lib-grid");
+    this.elLibBatchUrlPanel = $("lib-batch-url-panel");
+    this.elLibBatchUrlTextarea = $("lib-batch-url-textarea");
+    this.elLibBatchUrlStatus = $("lib-batch-url-status");
+    this.elLibBatchUrlRunBtn = $("btn-lib-batch-url-run");
+    this.elCompanionSelect = $("companion-char-select");
+    this.elCompanionAcoBtn = $("btn-companion-aco");
+    this.elCompanionCardBtn = $("btn-companion-card");
+    this.elCompanionHashBtn = $("btn-companion-hash");
+    this.elCompanionBody = $("companion-body");
     this.elSwatchCount = $("swatch-count");
     this.elGradientCount = $("gradient-count");
     this.elSwatchGrid = $("swatch-grid");
@@ -269,6 +371,8 @@ class PiyosukeApp {
   private bindEvents(): void {
     this.elModeExtract.addEventListener("click", () => this.setMode("extract"));
     this.elModeCompare.addEventListener("click", () => this.setMode("compare"));
+    this.elModeLibrary.addEventListener("click", () => this.setMode("library"));
+    this.elModeCompanion.addEventListener("click", () => this.setMode("companion"));
 
     this.elThemeBtn.addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
@@ -379,6 +483,16 @@ class PiyosukeApp {
       if (file) void this.importAcoFile(file);
       this.elAcoInput.value = "";
     });
+    this.elBatchFileInput.addEventListener("change", () => {
+      const files = this.elBatchFileInput.files;
+      if (files && files.length > 0) void this.importBatchFiles(Array.from(files));
+      this.elBatchFileInput.value = "";
+    });
+    this.elLibJsonInput.addEventListener("change", () => {
+      const file = this.elLibJsonInput.files?.[0];
+      if (file) void this.importLibraryJsonFile(file);
+      this.elLibJsonInput.value = "";
+    });
 
     // Drag & drop anywhere on the viewport
     const onDrag = (e: DragEvent) => {
@@ -463,6 +577,10 @@ class PiyosukeApp {
     });
 
     this.elCropRoiBtn.addEventListener("click", () => {
+      const canCrop =
+        (this.mode === "extract" && this.refImage !== null) ||
+        (this.mode === "compare" && this.wipImage !== null);
+      if (!canCrop) return;
       this.cropMode = !this.cropMode;
       if (this.cropMode) {
         this.peekRefInCompare = false;
@@ -475,8 +593,16 @@ class PiyosukeApp {
       this.elCropRoiBtn.classList.toggle("btn-active", this.cropMode);
       this.syncCanvasImage();
       if (this.cropMode) {
-        this.showToast("Drag a box around your character to ignore Oekaki toolbars");
+        this.showToast(
+          this.mode === "extract"
+            ? "Drag a box around one character or color-key strip to extract"
+            : "Drag a box around your character to ignore Oekaki toolbars",
+        );
       }
+    });
+
+    this.elClearCropBtn.addEventListener("click", () => {
+      this.handleRoiChange(null);
     });
 
     this.elPeekRefBtn.addEventListener("click", () => {
@@ -526,22 +652,85 @@ class PiyosukeApp {
       this.elAddHexInput.value = "";
     });
 
-    // Exports & hex prefix format
+    // Exports, Palette Card PNG, Save to Library, & hex prefix format
     this.elExportAcoBtn.addEventListener("click", () => this.downloadAco());
-    this.elCopyHexBtn.addEventListener("click", () => this.copyHexExport());
-    this.elToggleHashBtn.addEventListener("click", () => {
-      this.copyWithHash = !this.copyWithHash;
-      this.elToggleHashBtn.textContent = this.copyWithHash ? "Format: #HEX" : "Format: HEX";
-      this.showToast(this.copyWithHash ? "Copying hex with # prefix" : "Copying bare RRGGBB (no #)");
+    this.elSaveCharBtn.addEventListener("click", () => this.toggleSaveCharacterPanel());
+    this.elSaveCharForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void this.saveCurrentCharacter(false);
     });
+    this.elSaveCharCopyBtn.addEventListener("click", () => {
+      void this.saveCurrentCharacter(true);
+    });
+    document.getElementById("btn-save-char-cancel")?.addEventListener("click", () => {
+      this.elSaveCharPanel.classList.add("hidden");
+    });
+    this.elCopyHexBtn.addEventListener("click", () => this.copyHexExport());
+    this.elToggleHashBtn.addEventListener("click", () => this.toggleCopyHashFormat());
     this.elCopyBbBtn.addEventListener("click", () => this.copyBbcodeExport());
+    this.elExportCardBtn.addEventListener("click", () => void this.downloadPaletteCardPng());
+
+    // Library controls
+    this.elLibSearch.addEventListener("input", () => {
+      this.librarySearch = this.elLibSearch.value;
+      this.renderLibraryView();
+    });
+    document.getElementById("btn-lib-batch-files")?.addEventListener("click", () => {
+      this.elBatchFileInput.click();
+    });
+    document.getElementById("btn-lib-batch-urls")?.addEventListener("click", () => {
+      const opening = this.elLibBatchUrlPanel.classList.contains("hidden");
+      this.elLibBatchUrlPanel.classList.toggle("hidden", !opening);
+      if (opening) this.elLibBatchUrlTextarea.focus();
+    });
+    document.getElementById("btn-lib-batch-url-close")?.addEventListener("click", () => {
+      this.elLibBatchUrlPanel.classList.add("hidden");
+    });
+    this.elLibBatchUrlRunBtn.addEventListener("click", () => {
+      void this.importBatchUrls(this.elLibBatchUrlTextarea.value);
+    });
+    document.getElementById("btn-lib-export-json")?.addEventListener("click", () => {
+      this.exportLibraryJson();
+    });
+    document.getElementById("btn-lib-import-json")?.addEventListener("click", () => {
+      this.elLibJsonInput.click();
+    });
+    document.getElementById("btn-lib-pack-aco")?.addEventListener("click", () => {
+      this.downloadLibraryPackAco();
+    });
+    document.getElementById("btn-lib-pack-bbcode")?.addEventListener("click", () => {
+      this.copyLibraryPackBbcode();
+    });
+    document.getElementById("btn-lib-pack-clear")?.addEventListener("click", () => {
+      this.selectedLibraryIds.clear();
+      this.renderLibraryView();
+    });
+
+    // Companion controls
+    this.elCompanionSelect.addEventListener("change", () => {
+      const id = this.elCompanionSelect.value;
+      if (id === "__workspace__") return;
+      const char = this.library.find((c) => c.id === id);
+      if (char) void this.loadSavedCharacter(char, "companion");
+    });
+    this.elCompanionAcoBtn.addEventListener("click", () => this.downloadAco());
+    this.elCompanionCardBtn.addEventListener("click", () => void this.downloadPaletteCardPng());
+    this.elCompanionHashBtn.addEventListener("click", () => this.toggleCopyHashFormat());
+  }
+
+  private toggleCopyHashFormat(): void {
+    this.copyWithHash = !this.copyWithHash;
+    const label = this.copyWithHash ? "Format: #HEX" : "Format: HEX";
+    this.elToggleHashBtn.textContent = label;
+    this.elCompanionHashBtn.textContent = label;
+    this.showToast(this.copyWithHash ? "Copying hex with # prefix" : "Copying bare RRGGBB (no #)");
   }
 
   private setMode(mode: AppMode): void {
     this.mode = mode;
     this.lockedHighlightOwner = null;
     this.peekRefInCompare = false;
-    if (mode !== "compare" && this.cropMode) {
+    if (this.cropMode) {
       this.cropMode = false;
       this.inspector.setCropMode(false);
       this.elCropRoiBtn.classList.remove("btn-active");
@@ -549,8 +738,18 @@ class PiyosukeApp {
 
     this.elModeExtract.classList.toggle("active", mode === "extract");
     this.elModeCompare.classList.toggle("active", mode === "compare");
+    this.elModeLibrary.classList.toggle("active", mode === "library");
+    this.elModeCompanion.classList.toggle("active", mode === "companion");
+
     this.elModeExtract.setAttribute("aria-selected", String(mode === "extract"));
     this.elModeCompare.setAttribute("aria-selected", String(mode === "compare"));
+    this.elModeLibrary.setAttribute("aria-selected", String(mode === "library"));
+    this.elModeCompanion.setAttribute("aria-selected", String(mode === "companion"));
+
+    const isStudio = mode === "extract" || mode === "compare";
+    this.elWorkspaceStudio.classList.toggle("hidden", !isStudio);
+    this.elViewLibrary.classList.toggle("hidden", mode !== "library");
+    this.elViewCompanion.classList.toggle("hidden", mode !== "companion");
 
     this.elExtractRail.classList.toggle("hidden", mode !== "extract");
     this.elCompareRail.classList.toggle("hidden", mode !== "compare");
@@ -558,7 +757,9 @@ class PiyosukeApp {
     if (mode === "compare" && this.wipImage && this.hasActivePalette()) {
       this.runComparison();
     }
-    this.syncCanvasImage();
+    if (isStudio) {
+      this.syncCanvasImage();
+    }
     this.renderAll();
   }
 
@@ -661,6 +862,9 @@ class PiyosukeApp {
       }
 
       const blob = await res.blob();
+      if (target === "ref") {
+        this.activeSourceUrl = parsed.url;
+      }
       await this.loadImageFile(blob, target, parsed.suggestedName);
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
@@ -767,6 +971,8 @@ class PiyosukeApp {
 
       if (target === "ref") {
         this.refImage = loaded;
+        this.refRoiDisplay = null;
+        this.activeCharacterId = null;
         this.lockedHighlightOwner = null;
         this.runExtraction();
         if (this.wipImage) this.runComparison();
@@ -797,6 +1003,9 @@ class PiyosukeApp {
         analysisHeight: demo.height,
         analysisRgba: demo.rgba,
       };
+      this.refRoiDisplay = null;
+      this.activeCharacterId = null;
+      this.activeSourceUrl = undefined;
       this.lockedHighlightOwner = null;
       this.runExtraction();
       if (this.wipImage) this.runComparison();
@@ -869,7 +1078,10 @@ class PiyosukeApp {
       this.refImage.analysisRgba,
       this.refImage.analysisWidth,
       this.refImage.analysisHeight,
-      { mergeTolerance: this.mergeTolerance },
+      {
+        mergeTolerance: this.mergeTolerance,
+        roi: this.mapRoiToAnalysis(this.refImage, this.refRoiDisplay),
+      },
     );
 
     for (const sw of res.swatches) {
@@ -929,14 +1141,30 @@ class PiyosukeApp {
   }
 
   private handleRoiChange(roi: CompareRegion | null): void {
-    this.wipRoiDisplay = roi;
     if (this.cropMode) {
       this.cropMode = false;
       this.inspector.setCropMode(false);
       this.elCropRoiBtn.classList.remove("btn-active");
     }
+
+    if (this.mode === "extract") {
+      this.refRoiDisplay = roi;
+      this.lockedHighlightOwner = null;
+      this.inspector.setRoi(roi);
+      this.runExtraction();
+      this.syncCanvasImage();
+      if (roi) {
+        this.showToast(`Cropped extract area: ${roi.width}×${roi.height}px`);
+      } else {
+        this.showToast("Cleared crop area (extracting full reference)");
+      }
+      return;
+    }
+
+    this.wipRoiDisplay = roi;
+    this.inspector.setRoi(roi);
     this.runComparison();
-    this.syncCanvasOverlay();
+    this.syncCanvasImage();
     this.renderComparePanel();
     if (roi) {
       this.showToast(`Cropped check area: ${roi.width}×${roi.height}px`);
@@ -949,10 +1177,12 @@ class PiyosukeApp {
     const isCompare = this.mode === "compare";
     const showingRefInCompare = isCompare && this.peekRefInCompare && this.refImage !== null;
     const active = showingRefInCompare ? this.refImage : isCompare ? this.wipImage : this.refImage;
+    const activeRoi = showingRefInCompare ? null : isCompare ? this.wipRoiDisplay : this.refRoiDisplay;
 
     this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open WIP…" : "Open Image…";
     this.elHeatmapBtn.classList.toggle("hidden", !isCompare || showingRefInCompare || !this.wipImage);
-    this.elCropRoiBtn.classList.toggle("hidden", !isCompare || showingRefInCompare || !this.wipImage);
+    this.elCropRoiBtn.classList.toggle("hidden", showingRefInCompare || !active);
+    this.elClearCropBtn.classList.toggle("hidden", showingRefInCompare || !active || !activeRoi);
     this.elPeekRefBtn.classList.toggle("hidden", !isCompare || !this.refImage || !this.wipImage);
     this.elPeekRefBtn.classList.toggle("btn-active", showingRefInCompare);
     this.elCompareRefBanner.classList.toggle("hidden", !showingRefInCompare);
@@ -963,7 +1193,7 @@ class PiyosukeApp {
     if (active) {
       this.elDropzone.classList.add("hidden");
       this.inspector.setImage(active.rgba, active.width, active.height);
-      this.inspector.setRoi(isCompare && !showingRefInCompare ? this.wipRoiDisplay : null);
+      this.inspector.setRoi(activeRoi);
       this.elCanvasTitle.textContent = showingRefInCompare
         ? `Reference Peek — ${active.name}`
         : isCompare
@@ -1197,9 +1427,16 @@ class PiyosukeApp {
   }
 
   private renderAll(): void {
+    this.renderLibraryBadge();
     this.renderExportBar();
     this.renderPaletteLists();
     this.renderComparePanel();
+    this.renderLibraryView();
+    this.renderCompanionView();
+  }
+
+  private renderLibraryBadge(): void {
+    this.elLibraryBadge.textContent = String(this.library.length);
   }
 
   private renderExportBar(): void {
@@ -1208,8 +1445,29 @@ class PiyosukeApp {
     this.elExportAcoBtn.disabled = exportCount === 0;
     this.elExportAcoBtn.textContent =
       exportCount > 0 ? `Download .aco (${exportCount} swatches)` : "Download .aco for ChickenPaint";
+    this.elSaveCharBtn.disabled = exportCount === 0;
     this.elCopyHexBtn.disabled = exportCount === 0;
     this.elCopyBbBtn.disabled = exportCount === 0;
+    this.elExportCardBtn.disabled = exportCount === 0;
+
+    const activeSaved = this.activeCharacterId
+      ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+      : null;
+    this.elSaveCharBtn.textContent = activeSaved ? "Update Saved" : "Save to Library";
+    if (activeSaved) {
+      this.elActiveCharPill.classList.remove("hidden");
+      this.elActiveCharPill.innerHTML = "";
+      const txt = document.createElement("span");
+      txt.textContent = `Library: ${activeSaved.name}${activeSaved.tags.length ? ` · ${activeSaved.tags.join(", ")}` : ""}`;
+      const compBtn = document.createElement("button");
+      compBtn.type = "button";
+      compBtn.className = "btn btn-xs";
+      compBtn.textContent = "Companion";
+      compBtn.addEventListener("click", () => this.setMode("companion"));
+      this.elActiveCharPill.append(txt, compBtn);
+    } else {
+      this.elActiveCharPill.classList.add("hidden");
+    }
 
     // Preview exact ordered swatch grid written into ChickenPaint .aco
     this.elAcoPreviewStrip.innerHTML = "";
@@ -1532,11 +1790,49 @@ class PiyosukeApp {
   private renderComparePanel(): void {
     this.elCompareBody.innerHTML = "";
 
+    // Quick saved-character picker so collectors can audit a WIP against any saved OC in 1 tap
+    if (this.library.length > 0) {
+      const pickerBar = document.createElement("div");
+      pickerBar.className = "compare-char-bar";
+      const lbl = document.createElement("span");
+      lbl.textContent = "Reference:";
+      const sel = document.createElement("select");
+      sel.id = "compare-char-select";
+      sel.className = "companion-select";
+      sel.setAttribute("aria-label", "Choose saved character reference for comparison");
+
+      const wsOpt = document.createElement("option");
+      wsOpt.value = "__workspace__";
+      wsOpt.textContent = this.activeCharacterId
+        ? "Current workspace"
+        : this.refImage
+          ? `Workspace (${this.refImage.name})`
+          : "Choose saved character…";
+      sel.appendChild(wsOpt);
+
+      for (const c of this.library) {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.name} (${collectCharacterAcoColors(c).length} swatches)`;
+        if (c.id === this.activeCharacterId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+
+      sel.addEventListener("change", () => {
+        if (sel.value === "__workspace__") return;
+        const chosen = this.library.find((c) => c.id === sel.value);
+        if (chosen) void this.loadSavedCharacter(chosen, "compare");
+      });
+
+      pickerBar.append(lbl, sel);
+      this.elCompareBody.appendChild(pickerBar);
+    }
+
     if (!this.hasActivePalette()) {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Load a reference artwork or import an .aco palette first (in Extract mode) to compare your new WIP against it.";
+        "Load a reference artwork, import an .aco palette, or pick a saved character from your Library above to compare your WIP.";
       this.elCompareBody.appendChild(p);
       return;
     }
@@ -1701,6 +1997,851 @@ class PiyosukeApp {
       }
     }
     this.elCompareBody.appendChild(driftList);
+  }
+
+  private createThumbnailDataUrl(rgba: Uint8ClampedArray, width: number, height: number): string {
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = width;
+    srcCanvas.height = height;
+    const srcCtx = srcCanvas.getContext("2d", { colorSpace: "srgb" })!;
+    const imgData = new ImageData(new Uint8ClampedArray(rgba), width, height);
+    srcCtx.putImageData(imgData, 0, 0);
+
+    const maxDim = 180;
+    const scale = Math.min(1, maxDim / Math.max(width, height));
+    const tw = Math.max(1, Math.round(width * scale));
+    const th = Math.max(1, Math.round(height * scale));
+    const dst = document.createElement("canvas");
+    dst.width = tw;
+    dst.height = th;
+    const dctx = dst.getContext("2d", { colorSpace: "srgb" })!;
+    dctx.drawImage(srcCanvas, 0, 0, tw, th);
+
+    const webp = dst.toDataURL("image/webp", 0.85);
+    return webp.startsWith("data:image/webp") ? webp : dst.toDataURL("image/png");
+  }
+
+  private rgbaToPngBlob(rgba: Uint8ClampedArray, width: number, height: number): Promise<Blob | null> {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { colorSpace: "srgb" })!;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+    return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/png"));
+  }
+
+  private toggleSaveCharacterPanel(): void {
+    const opening = this.elSaveCharPanel.classList.contains("hidden");
+    this.elSaveCharPanel.classList.toggle("hidden", !opening);
+    if (!opening) return;
+
+    const existing = this.activeCharacterId
+      ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+      : null;
+    this.elCharNameInput.value = existing?.name ?? this.refImage?.name ?? "My Character";
+    this.elCharTagsInput.value = existing ? existing.tags.join(", ") : "";
+    this.elCharNotesInput.value = existing?.notes ?? "";
+    this.elSaveCharCopyBtn.classList.toggle("hidden", !existing);
+    this.elCharNameInput.focus();
+    this.elCharNameInput.select();
+  }
+
+  private async saveCurrentCharacter(asNew: boolean): Promise<void> {
+    const name = this.elCharNameInput.value.trim();
+    if (!name) {
+      this.showToast("Enter a character name first");
+      return;
+    }
+
+    const existing =
+      !asNew && this.activeCharacterId
+        ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+        : null;
+    const now = Date.now();
+    const id = existing
+      ? existing.id
+      : `char-${now}-${Math.random().toString(36).slice(2, 7)}`;
+
+    let thumbnailDataUrl = existing?.thumbnailDataUrl;
+    let refBlob: Blob | null = null;
+    if (this.refImage) {
+      thumbnailDataUrl = this.createThumbnailDataUrl(
+        this.refImage.analysisRgba,
+        this.refImage.analysisWidth,
+        this.refImage.analysisHeight,
+      );
+      refBlob = await this.rgbaToPngBlob(this.refImage.rgba, this.refImage.width, this.refImage.height);
+    }
+
+    const saved: SavedCharacter = {
+      id,
+      name,
+      tags: normalizeTags(this.elCharTagsInput.value),
+      notes: this.elCharNotesInput.value.trim(),
+      sourceUrl: this.activeSourceUrl ?? existing?.sourceUrl,
+      thumbnailDataUrl,
+      swatches: structuredClone(this.swatches),
+      gradients: structuredClone(this.gradients),
+      mergeTolerance: this.mergeTolerance,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+
+    await this.libraryDb.saveCharacter(saved, refBlob);
+    this.activeCharacterId = saved.id;
+    this.library = await this.libraryDb.listCharacters();
+    this.elSaveCharPanel.classList.add("hidden");
+    this.renderAll();
+    this.showToast(existing ? `Updated “${saved.name}” in Library` : `Saved “${saved.name}” to Library`);
+  }
+
+  private async loadSavedCharacter(char: SavedCharacter, nextMode: AppMode): Promise<void> {
+    this.activeCharacterId = char.id;
+    this.activeSourceUrl = char.sourceUrl;
+    this.mergeTolerance = char.mergeTolerance;
+    this.elTolSlider.value = String(Math.round(char.mergeTolerance * 1000));
+    this.elTolLabel.textContent = char.mergeTolerance.toFixed(3);
+    this.swatches = structuredClone(char.swatches);
+    this.gradients = structuredClone(char.gradients);
+    this.extraction = null;
+    this.refImage = null;
+    this.refRoiDisplay = null;
+    this.lockedHighlightOwner = null;
+
+    if (this.wipImage) this.runComparison();
+    this.setMode(nextMode);
+    this.showToast(`Loaded “${char.name}”`);
+
+    const loadId = char.id;
+    const storedBlob = await this.libraryDb.getRefImageBlob(char.id);
+    if (storedBlob && this.activeCharacterId === loadId) {
+      try {
+        const bitmap = await createImageBitmap(storedBlob);
+        const fullW = Math.max(1, bitmap.width);
+        const fullH = Math.max(1, bitmap.height);
+        const fullCanvas = document.createElement("canvas");
+        fullCanvas.width = fullW;
+        fullCanvas.height = fullH;
+        const fullCtx = fullCanvas.getContext("2d", { colorSpace: "srgb" })!;
+        fullCtx.drawImage(bitmap, 0, 0, fullW, fullH);
+        const fullRgba = fullCtx.getImageData(0, 0, fullW, fullH).data;
+
+        let analysisWidth = fullW;
+        let analysisHeight = fullH;
+        let analysisRgba = fullRgba;
+        const scale = Math.min(1, MAX_ANALYSIS_DIM / Math.max(fullW, fullH));
+        if (scale < 1) {
+          analysisWidth = Math.max(1, Math.round(fullW * scale));
+          analysisHeight = Math.max(1, Math.round(fullH * scale));
+          const subCanvas = document.createElement("canvas");
+          subCanvas.width = analysisWidth;
+          subCanvas.height = analysisHeight;
+          const subCtx = subCanvas.getContext("2d", { colorSpace: "srgb" })!;
+          subCtx.imageSmoothingEnabled = false;
+          subCtx.drawImage(bitmap, 0, 0, analysisWidth, analysisHeight);
+          analysisRgba = subCtx.getImageData(0, 0, analysisWidth, analysisHeight).data;
+        }
+        bitmap.close();
+        if (this.activeCharacterId !== loadId) return;
+        this.refImage = {
+          name: char.name,
+          width: fullW,
+          height: fullH,
+          rgba: fullRgba,
+          analysisWidth,
+          analysisHeight,
+          analysisRgba,
+        };
+        // Rebuild pixelOwner for interactive highlight masks without overwriting saved curated swatches/gradients
+        this.extraction = extractPaletteAndGradients(analysisRgba, analysisWidth, analysisHeight, {
+          mergeTolerance: this.mergeTolerance,
+        });
+        if (this.mode === "extract" || this.mode === "compare") {
+          this.syncCanvasImage();
+        }
+        this.renderComparePanel();
+      } catch {
+        // Keep curated swatches even if image blob decode fails
+      }
+    }
+  }
+
+  private async duplicateSavedCharacter(char: SavedCharacter): Promise<void> {
+    const now = Date.now();
+    const copy: SavedCharacter = {
+      ...structuredClone(char),
+      id: `char-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      name: `${char.name} (Copy)`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const blob = await this.libraryDb.getRefImageBlob(char.id);
+    await this.libraryDb.saveCharacter(copy, blob);
+    this.library = await this.libraryDb.listCharacters();
+    this.renderAll();
+    this.showToast(`Duplicated “${char.name}”`);
+  }
+
+  private async deleteSavedCharacter(char: SavedCharacter): Promise<void> {
+    const prevBlob = await this.libraryDb.getRefImageBlob(char.id);
+    const snapshot = structuredClone(char);
+    await this.libraryDb.deleteCharacter(char.id);
+    this.selectedLibraryIds.delete(char.id);
+    if (this.activeCharacterId === char.id) this.activeCharacterId = null;
+    this.library = await this.libraryDb.listCharacters();
+    this.renderAll();
+    this.showToast(`Deleted “${char.name}”`, {
+      label: "Undo",
+      onUndo: () => {
+        void (async () => {
+          await this.libraryDb.saveCharacter(snapshot, prevBlob);
+          this.library = await this.libraryDb.listCharacters();
+          this.renderAll();
+          this.showToast(`Restored “${snapshot.name}”`);
+        })();
+      },
+    });
+  }
+
+  private downloadCharacterAco(char: SavedCharacter): void {
+    const colors = collectCharacterAcoColors(char);
+    if (colors.length === 0) {
+      this.showToast(`“${char.name}” has no included swatches`);
+      return;
+    }
+    const bytes = writeAcoV1(colors);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = char.name.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 40) || "character";
+    a.href = url;
+    a.download = `piyosuke-${slug}.aco`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.showToast(`Downloaded ${colors.length} swatches for “${char.name}”`);
+  }
+
+  private downloadLibraryPackAco(): void {
+    const selected = this.library.filter((c) => this.selectedLibraryIds.has(c.id));
+    if (selected.length === 0) return;
+    const pack = buildMultiCharacterAcoPack(selected, false);
+    if (pack.colors.length === 0) {
+      this.showToast("Selected characters have no included swatches");
+      return;
+    }
+    const bytes = writeAcoV1(pack.colors);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `piyosuke-pack-${selected.length}chars.aco`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.showToast(`Downloaded ${pack.colors.length} swatches (${selected.length} characters)`);
+  }
+
+  private copyLibraryPackBbcode(): void {
+    const selected = this.library.filter((c) => this.selectedLibraryIds.has(c.id));
+    if (selected.length === 0) return;
+    const pack = buildMultiCharacterAcoPack(selected, false);
+    if (!pack.bbcode) return;
+    void this.copyText(pack.bbcode, `Copied CS BBCode for ${selected.length} characters`);
+  }
+
+  private async importBatchFiles(files: File[]): Promise<void> {
+    let imported = 0;
+    let failed = 0;
+    for (const file of files) {
+      try {
+        const cleanName = file.name.replace(/\.[^.]+$/, "") || "Imported";
+        const now = Date.now() + imported;
+        const id = `char-${now}-${Math.random().toString(36).slice(2, 6)}`;
+
+        if (file.name.toLowerCase().endsWith(".aco")) {
+          const colors = readAco(await file.arrayBuffer());
+          if (colors.length === 0) {
+            failed++;
+            continue;
+          }
+          const swatches: ExtractedSwatch[] = colors.map((rgb, i) => ({
+            id: `aco-${i + 1}`,
+            rgb,
+            hex: rgbToHex(rgb),
+            lab: rgbToOklab(rgb.r, rgb.g, rgb.b),
+            pixelCount: 0,
+            coverage: 0,
+            role: "custom",
+            included: true,
+          }));
+          await this.libraryDb.saveCharacter({
+            id,
+            name: cleanName,
+            tags: ["Imported .aco"],
+            notes: "",
+            swatches,
+            gradients: [],
+            mergeTolerance: this.mergeTolerance,
+            createdAt: now,
+            updatedAt: now,
+          });
+          imported++;
+        } else if (file.type.startsWith("image/")) {
+          const saved = await this.extractBlobToLibraryCharacter(file, cleanName, undefined);
+          if (saved) imported++;
+          else failed++;
+        }
+      } catch {
+        failed++;
+      }
+    }
+
+    this.library = await this.libraryDb.listCharacters();
+    this.renderAll();
+    this.showToast(
+      failed > 0
+        ? `Imported ${imported} into Library (${failed} skipped)`
+        : `Imported ${imported} characters into Library`,
+    );
+  }
+
+  private async extractBlobToLibraryCharacter(
+    blob: Blob,
+    name: string,
+    sourceUrl?: string,
+  ): Promise<SavedCharacter | null> {
+    const bitmap = await createImageBitmap(blob);
+    const fullW = Math.max(1, bitmap.width);
+    const fullH = Math.max(1, bitmap.height);
+    const scale = Math.min(1, MAX_ANALYSIS_DIM / Math.max(fullW, fullH));
+    const aw = Math.max(1, Math.round(fullW * scale));
+    const ah = Math.max(1, Math.round(fullH * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = aw;
+    canvas.height = ah;
+    const ctx = canvas.getContext("2d", { colorSpace: "srgb" })!;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(bitmap, 0, 0, aw, ah);
+    bitmap.close();
+
+    const rgba = ctx.getImageData(0, 0, aw, ah).data;
+    const res = extractPaletteAndGradients(rgba, aw, ah, { mergeTolerance: this.mergeTolerance });
+    const thumb = this.createThumbnailDataUrl(rgba, aw, ah);
+    const now = Date.now();
+    const char: SavedCharacter = {
+      id: `char-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      tags: sourceUrl ? ["Chicken Smoothie"] : [],
+      notes: "",
+      sourceUrl,
+      thumbnailDataUrl: thumb,
+      swatches: res.swatches,
+      gradients: res.gradients,
+      mergeTolerance: this.mergeTolerance,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.libraryDb.saveCharacter(char, blob);
+    return char;
+  }
+
+  private async importBatchUrls(rawText: string): Promise<void> {
+    const urls = extractBatchImageUrls(rawText);
+    if (urls.length === 0) {
+      this.elLibBatchUrlStatus.textContent = "No valid image URLs or [img]…[/img] BBCodes found.";
+      return;
+    }
+
+    this.elLibBatchUrlRunBtn.disabled = true;
+    let imported = 0;
+    let failed = 0;
+
+    for (let i = 0; i < urls.length; i++) {
+      const targetUrl = urls[i]!;
+      const parsed = parseImageInputUrl(targetUrl);
+      if (!parsed) continue;
+      this.elLibBatchUrlStatus.textContent = `Importing ${i + 1}/${urls.length}…`;
+
+      const useRelay = Boolean(this.relayUrl && parsed.isCsHost);
+      const fetchUrl = useRelay ? buildRelayFetchUrl(this.relayUrl!, parsed.url) : parsed.url;
+      if (!fetchUrl) {
+        failed++;
+        continue;
+      }
+
+      try {
+        const res = await fetch(fetchUrl, { mode: "cors", credentials: "omit" });
+        if (!res.ok) {
+          failed++;
+          continue;
+        }
+        const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+        if (ct && !ct.startsWith("image/")) {
+          failed++;
+          continue;
+        }
+        const blob = await res.blob();
+        const name = parsed.suggestedName.replace(/\.[^.]+$/, "") || `cs-${i + 1}`;
+        await this.extractBlobToLibraryCharacter(blob, name, parsed.url);
+        imported++;
+      } catch {
+        failed++;
+      }
+    }
+
+    this.elLibBatchUrlRunBtn.disabled = false;
+    this.library = await this.libraryDb.listCharacters();
+    this.renderAll();
+
+    if (imported === 0 && failed > 0 && !this.relayUrl) {
+      this.elLibBatchUrlStatus.textContent =
+        "Chicken Smoothie blocked direct fetches (CORS). Configure your Cloudflare Relay URL under Extract → Load URL → Relay… first.";
+    } else {
+      this.elLibBatchUrlStatus.textContent =
+        failed > 0
+          ? `Imported ${imported}/${urls.length} (${failed} failed or blocked by CORS/login).`
+          : `Imported all ${imported} characters into Library.`;
+      if (imported > 0) this.elLibBatchUrlTextarea.value = "";
+    }
+  }
+
+  private exportLibraryJson(): void {
+    if (this.library.length === 0) {
+      this.showToast("Library is empty — save a character first");
+      return;
+    }
+    const json = serializeLibraryBundle(this.library);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const day = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `piyosuke-library-${day}.piyosuke.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.showToast(`Backed up ${this.library.length} characters (.piyosuke.json)`);
+  }
+
+  private async importLibraryJsonFile(file: File): Promise<void> {
+    try {
+      const incoming = parseLibraryBundle(await file.text());
+      const { merged, added, updated } = mergeLibraryCharacters(this.library, incoming);
+      await this.libraryDb.saveManyCharacters(merged);
+      this.library = await this.libraryDb.listCharacters();
+      this.renderAll();
+      this.showToast(`Restored Library: ${added} added, ${updated} updated`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Invalid backup file";
+      this.showToast(`Restore failed: ${msg}`);
+    }
+  }
+
+  private async downloadPaletteCardPng(): Promise<void> {
+    if (!this.hasActivePalette()) {
+      this.showToast("Load or select a palette first");
+      return;
+    }
+
+    const activeSaved = this.activeCharacterId
+      ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+      : null;
+
+    let previewSource: HTMLCanvasElement | HTMLImageElement | null = null;
+    if (this.refImage) {
+      const c = document.createElement("canvas");
+      c.width = this.refImage.analysisWidth;
+      c.height = this.refImage.analysisHeight;
+      const ctx = c.getContext("2d", { colorSpace: "srgb" })!;
+      ctx.putImageData(
+        new ImageData(
+          new Uint8ClampedArray(this.refImage.analysisRgba),
+          this.refImage.analysisWidth,
+          this.refImage.analysisHeight,
+        ),
+        0,
+        0,
+      );
+      previewSource = c;
+    } else if (activeSaved?.thumbnailDataUrl) {
+      previewSource = await new Promise<HTMLImageElement | null>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = activeSaved.thumbnailDataUrl!;
+      });
+    }
+
+    const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    const title = activeSaved?.name ?? this.refImage?.name ?? "Character Palette";
+    const cardCanvas = renderPaletteCardCanvas(
+      {
+        title,
+        tags: activeSaved?.tags ?? [],
+        swatches: this.swatches,
+        gradients: this.gradients,
+        theme,
+        hasPreview: previewSource !== null,
+      },
+      previewSource,
+    );
+
+    const blob = await new Promise<Blob | null>((resolve) => cardCanvas.toBlob((b) => resolve(b), "image/png"));
+    if (!blob) {
+      this.showToast("Could not render Palette Card PNG");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const slug = title.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 40) || "palette";
+    a.href = url;
+    a.download = `piyosuke-card-${slug}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.showToast(`Saved Palette Card PNG for “${title}”`);
+  }
+
+  private renderLibraryView(): void {
+    // Tag filter chips
+    this.elLibTagChips.innerHTML = "";
+    const allTags = collectAllTags(this.library);
+    if (allTags.length > 0) {
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "lib-tag-chip" + (this.libraryActiveTag === null ? " active" : "");
+      allBtn.textContent = `All (${this.library.length})`;
+      allBtn.addEventListener("click", () => {
+        this.libraryActiveTag = null;
+        this.renderLibraryView();
+      });
+      this.elLibTagChips.appendChild(allBtn);
+
+      for (const item of allTags) {
+        const b = document.createElement("button");
+        b.type = "button";
+        const isActive =
+          this.libraryActiveTag !== null &&
+          this.libraryActiveTag.toLowerCase() === item.tag.toLowerCase();
+        b.className = "lib-tag-chip" + (isActive ? " active" : "");
+        b.textContent = `${item.tag} (${item.count})`;
+        b.addEventListener("click", () => {
+          this.libraryActiveTag = isActive ? null : item.tag;
+          this.renderLibraryView();
+        });
+        this.elLibTagChips.appendChild(b);
+      }
+    }
+
+    this.syncLibraryPackBar();
+
+    // Filtered grid
+    this.elLibGrid.innerHTML = "";
+    const visible = filterLibraryCharacters(this.library, this.librarySearch, this.libraryActiveTag);
+    if (visible.length === 0) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.style.gridColumn = "1 / -1";
+      p.textContent =
+        this.library.length === 0
+          ? "No saved characters yet. Extract a palette and tap “Save to Library”, or tap “+ Batch Images / .aco” to import a whole folder."
+          : "No characters match your search or tag filter.";
+      this.elLibGrid.appendChild(p);
+      return;
+    }
+
+    for (const char of visible) {
+      const card = document.createElement("article");
+      card.className = "lib-card" + (this.selectedLibraryIds.has(char.id) ? " selected" : "");
+
+      const top = document.createElement("div");
+      top.className = "lib-card-top";
+
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.className = "lib-card-check";
+      chk.checked = this.selectedLibraryIds.has(char.id);
+      chk.setAttribute("aria-label", `Select ${char.name} for multi-character .aco pack`);
+      chk.addEventListener("change", () => {
+        if (chk.checked) this.selectedLibraryIds.add(char.id);
+        else this.selectedLibraryIds.delete(char.id);
+        card.classList.toggle("selected", chk.checked);
+        this.syncLibraryPackBar();
+      });
+
+      const activeColors = collectCharacterAcoColors(char);
+      let thumbEl: HTMLElement;
+      if (char.thumbnailDataUrl) {
+        const img = document.createElement("img");
+        img.className = "lib-thumb";
+        img.src = char.thumbnailDataUrl;
+        img.alt = char.name;
+        thumbEl = img;
+      } else {
+        const mosaic = document.createElement("div");
+        mosaic.className = "lib-thumb-mosaic";
+        for (let i = 0; i < 4; i++) {
+          const cell = document.createElement("span");
+          const c = activeColors[i] ?? activeColors[0];
+          cell.style.background = c ? rgbToHex(c) : "var(--surface-2)";
+          mosaic.appendChild(cell);
+        }
+        thumbEl = mosaic;
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "lib-card-meta";
+      const nameEl = document.createElement("div");
+      nameEl.className = "lib-card-name";
+      nameEl.textContent = char.name;
+      const subEl = document.createElement("div");
+      subEl.className = "lib-card-sub";
+      const gradCount = char.gradients.filter((g) => g.included).length;
+      subEl.textContent = `${activeColors.length} swatches${gradCount > 0 ? ` · ${gradCount} grad` : ""}`;
+      meta.append(nameEl, subEl);
+
+      if (char.tags.length > 0) {
+        const tagsWrap = document.createElement("div");
+        tagsWrap.className = "lib-card-tags";
+        for (const t of char.tags.slice(0, 4)) {
+          const pill = document.createElement("span");
+          pill.className = "lib-card-tag";
+          pill.textContent = t;
+          tagsWrap.appendChild(pill);
+        }
+        meta.appendChild(tagsWrap);
+      }
+
+      top.append(chk, thumbEl, meta);
+
+      const strip = document.createElement("div");
+      strip.className = "lib-card-strip";
+      for (const rgb of activeColors.slice(0, 16)) {
+        const seg = document.createElement("span");
+        seg.style.background = rgbToHex(rgb);
+        strip.appendChild(seg);
+      }
+
+      card.append(top, strip);
+
+      if (char.notes) {
+        const notes = document.createElement("div");
+        notes.className = "lib-card-notes";
+        notes.textContent = char.notes;
+        notes.title = char.notes;
+        card.appendChild(notes);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "lib-card-actions";
+
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "btn btn-xs btn-primary";
+      openBtn.textContent = "Open";
+      openBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "extract"));
+
+      const compBtn = document.createElement("button");
+      compBtn.type = "button";
+      compBtn.className = "btn btn-xs";
+      compBtn.textContent = "Companion";
+      compBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "companion"));
+
+      const cmpBtn = document.createElement("button");
+      cmpBtn.type = "button";
+      cmpBtn.className = "btn btn-xs";
+      cmpBtn.textContent = "Compare";
+      cmpBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "compare"));
+
+      const acoBtn = document.createElement("button");
+      acoBtn.type = "button";
+      acoBtn.className = "btn btn-xs btn-soft";
+      acoBtn.textContent = ".aco";
+      acoBtn.title = "Download ChickenPaint .aco directly";
+      acoBtn.addEventListener("click", () => this.downloadCharacterAco(char));
+
+      const dupBtn = document.createElement("button");
+      dupBtn.type = "button";
+      dupBtn.className = "btn btn-xs";
+      dupBtn.textContent = "Copy";
+      dupBtn.title = "Duplicate character (e.g. alternate outfit/form)";
+      dupBtn.addEventListener("click", () => void this.duplicateSavedCharacter(char));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-xs";
+      delBtn.textContent = "×";
+      delBtn.title = "Delete from Library (Undo available)";
+      delBtn.addEventListener("click", () => void this.deleteSavedCharacter(char));
+
+      actions.append(openBtn, compBtn, cmpBtn, acoBtn, dupBtn, delBtn);
+      card.appendChild(actions);
+      this.elLibGrid.appendChild(card);
+    }
+  }
+
+  private syncLibraryPackBar(): void {
+    const selectedChars = this.library.filter((c) => this.selectedLibraryIds.has(c.id));
+    if (selectedChars.length > 0) {
+      const totalSwatches = buildMultiCharacterAcoPack(selectedChars, false).colors.length;
+      this.elLibPackBar.classList.remove("hidden");
+      this.elLibPackSummary.textContent = `${selectedChars.length} selected · ${totalSwatches} swatches in combined .aco`;
+    } else {
+      this.elLibPackBar.classList.add("hidden");
+    }
+  }
+
+  private renderCompanionView(): void {
+    // Populate character dropdown
+    this.elCompanionSelect.innerHTML = "";
+    const activeSaved = this.activeCharacterId
+      ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+      : null;
+
+    const wsOpt = document.createElement("option");
+    wsOpt.value = "__workspace__";
+    wsOpt.textContent = activeSaved
+      ? activeSaved.name
+      : this.refImage
+        ? `Workspace: ${this.refImage.name}`
+        : "Current Workspace";
+    if (!activeSaved) wsOpt.selected = true;
+    this.elCompanionSelect.appendChild(wsOpt);
+
+    for (const c of this.library) {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.name + (c.tags.length ? ` (${c.tags[0]})` : "");
+      if (c.id === this.activeCharacterId) opt.selected = true;
+      this.elCompanionSelect.appendChild(opt);
+    }
+
+    const activeSwatches = this.swatches.filter((s) => s.included);
+    const activeGradients = this.gradients.filter((g) => g.included);
+    const hasAny = activeSwatches.length > 0 || activeGradients.length > 0;
+    this.elCompanionAcoBtn.disabled = !hasAny;
+    this.elCompanionCardBtn.disabled = !hasAny;
+
+    this.elCompanionBody.innerHTML = "";
+    if (!hasAny) {
+      const p = document.createElement("p");
+      p.className = "empty-note";
+      p.textContent =
+        "Load a reference in Extract Palette or pick a saved character above for one-tap hex copying beside Oekaki.";
+      this.elCompanionBody.appendChild(p);
+      return;
+    }
+
+    // Compact reference preview + notes strip
+    const thumbSrc = activeSaved?.thumbnailDataUrl
+      ? activeSaved.thumbnailDataUrl
+      : this.refImage
+        ? this.createThumbnailDataUrl(
+            this.refImage.analysisRgba,
+            this.refImage.analysisWidth,
+            this.refImage.analysisHeight,
+          )
+        : null;
+
+    if (thumbSrc || activeSaved?.notes || (activeSaved && activeSaved.tags.length > 0)) {
+      const box = document.createElement("div");
+      box.className = "companion-preview-box";
+      if (thumbSrc) {
+        const img = document.createElement("img");
+        img.className = "companion-preview-img";
+        img.src = thumbSrc;
+        img.alt = activeSaved?.name ?? this.refImage?.name ?? "Character reference";
+        box.appendChild(img);
+      }
+      const info = document.createElement("div");
+      info.style.minWidth = "0";
+      const title = document.createElement("div");
+      title.style.fontWeight = "700";
+      title.style.fontSize = "14px";
+      title.textContent = activeSaved?.name ?? this.refImage?.name ?? "Current Palette";
+      info.appendChild(title);
+
+      if (activeSaved && activeSaved.tags.length > 0) {
+        const tags = document.createElement("div");
+        tags.className = "lib-card-tags";
+        for (const t of activeSaved.tags) {
+          const pill = document.createElement("span");
+          pill.className = "lib-card-tag";
+          pill.textContent = t;
+          tags.appendChild(pill);
+        }
+        info.appendChild(tags);
+      }
+
+      if (activeSaved?.notes) {
+        const notes = document.createElement("p");
+        notes.style.margin = "6px 0 0";
+        notes.style.fontSize = "12px";
+        notes.style.color = "var(--muted)";
+        notes.textContent = activeSaved.notes;
+        info.appendChild(notes);
+      }
+      box.appendChild(info);
+      this.elCompanionBody.appendChild(box);
+    }
+
+    // Large thumb-friendly swatch copy grid
+    if (activeSwatches.length > 0) {
+      const grid = document.createElement("div");
+      grid.className = "companion-swatch-grid";
+      for (const sw of activeSwatches) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "companion-swatch-btn";
+        btn.style.background = sw.hex;
+        btn.style.color = contrastInk(sw.rgb);
+        const hexSpan = document.createElement("span");
+        hexSpan.textContent = this.formatHexForCopy(sw.hex);
+        const lblSpan = document.createElement("span");
+        lblSpan.className = "companion-swatch-lbl";
+        lblSpan.textContent =
+          sw.label || (sw.role === "lineart" ? "Lineart" : sw.role === "accent" ? "Accent" : "");
+        btn.append(hexSpan, lblSpan);
+        btn.addEventListener("click", () => {
+          const copied = this.formatHexForCopy(sw.hex);
+          void this.copyText(copied, `Copied ${copied}${sw.label ? ` (${sw.label})` : ""}`);
+        });
+        grid.appendChild(btn);
+      }
+      this.elCompanionBody.appendChild(grid);
+    }
+
+    // Gradients with 1-tap stop & ramp chips
+    for (const gr of activeGradients) {
+      const card = document.createElement("div");
+      card.className = "companion-grad-card";
+      const cssStops = gr.stops.map((s) => `${s.hex} ${Math.round(s.t * 100)}%`).join(", ");
+      const bar = document.createElement("div");
+      bar.className = "companion-grad-bar";
+      bar.style.background = `linear-gradient(90deg, ${cssStops})`;
+
+      const chips = document.createElement("div");
+      chips.className = "companion-grad-chips";
+      for (const rgb of sampleGradientSwatches(gr)) {
+        const hex = rgbToHex(rgb);
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "stop-pill";
+        pill.innerHTML = `<span class="sample-dot" style="background:${hex}"></span>${this.formatHexForCopy(hex)}`;
+        pill.addEventListener("click", () => {
+          const copied = this.formatHexForCopy(hex);
+          void this.copyText(copied, `Copied gradient color ${copied}`);
+        });
+        chips.appendChild(pill);
+      }
+      card.append(bar, chips);
+      this.elCompanionBody.appendChild(card);
+    }
   }
 
   private registerServiceWorker(): void {

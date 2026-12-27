@@ -49,6 +49,13 @@ export interface DetectedGradient {
   label?: string;
 }
 
+export interface ExtractRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface ExtractionOptions {
   /** OKLab distance for merging similar flat swatches (default 0.022). */
   mergeTolerance?: number;
@@ -58,6 +65,8 @@ export interface ExtractionOptions {
   maxGradients?: number;
   /** Minimum OKLab color span to qualify as a gradient (default 0.07). */
   minGradientSpan?: number;
+  /** Optional crop region (e.g. isolate one character on a litter/ref sheet). */
+  roi?: ExtractRegion | null;
 }
 
 export interface ExtractionResult {
@@ -191,24 +200,36 @@ export function extractPaletteAndGradients(
   const maxGradients = options.maxGradients ?? 8;
   const minGradientSpan = options.minGradientSpan ?? 0.07;
 
+  const roiX0 = options.roi ? Math.max(0, Math.min(width, Math.floor(options.roi.x))) : 0;
+  const roiY0 = options.roi ? Math.max(0, Math.min(height, Math.floor(options.roi.y))) : 0;
+  const roiX1 = options.roi
+    ? Math.max(roiX0, Math.min(width, Math.ceil(options.roi.x + options.roi.width)))
+    : width;
+  const roiY1 = options.roi
+    ? Math.max(roiY0, Math.min(height, Math.ceil(options.roi.y + options.roi.height)))
+    : height;
+
   const total = width * height;
   const opaque = new Uint8Array(total);
   const labBuf = new Float32Array(total * 3);
   const rgbInt = new Int32Array(total);
+  rgbInt.fill(-1);
 
   let opaquePixels = 0;
-  for (let i = 0; i < total; i++) {
-    const p4 = i * 4;
-    if (rgba[p4 + 3]! >= 128) {
-      opaque[i] = 1;
-      opaquePixels++;
-      const r = rgba[p4]!;
-      const g = rgba[p4 + 1]!;
-      const b = rgba[p4 + 2]!;
-      rgbInt[i] = rgbToInt(r, g, b);
-      writeRgbToOklab(r, g, b, labBuf, i * 3);
-    } else {
-      rgbInt[i] = -1;
+  for (let y = roiY0; y < roiY1; y++) {
+    const row = y * width;
+    for (let x = roiX0; x < roiX1; x++) {
+      const i = row + x;
+      const p4 = i * 4;
+      if (rgba[p4 + 3]! >= 128) {
+        opaque[i] = 1;
+        opaquePixels++;
+        const r = rgba[p4]!;
+        const g = rgba[p4 + 1]!;
+        const b = rgba[p4 + 2]!;
+        rgbInt[i] = rgbToInt(r, g, b);
+        writeRgbToOklab(r, g, b, labBuf, i * 3);
+      }
     }
   }
 
@@ -525,8 +546,8 @@ export function extractPaletteAndGradients(
     pixelOwner[i] = bestOwner;
   }
 
-  // 8. Detect canvas background swatch from border pixels (tag it, don't delete it).
-  tagBackgroundSwatch(swatches, pixelOwner, opaque, width, height);
+  // 8. Detect canvas background swatch from ROI/image border pixels (tag it, don't delete it).
+  tagBackgroundSwatch(swatches, pixelOwner, opaque, width, height, roiX0, roiY0, roiX1, roiY1);
 
   // Re-sort swatches cleanly: fills/accents by coverage desc, lineart near end, background last.
   const order = swatches.map((s, oldIdx) => ({ s, oldIdx }));
@@ -1501,8 +1522,13 @@ function tagBackgroundSwatch(
   opaque: Uint8Array,
   width: number,
   height: number,
+  roiX0 = 0,
+  roiY0 = 0,
+  roiX1 = width,
+  roiY1 = height,
 ): void {
   if (swatches.length <= 1) return;
+  if (roiX1 <= roiX0 || roiY1 <= roiY0) return;
   const borderCounts = new Int32Array(swatches.length);
   let borderOpaque = 0;
 
@@ -1515,13 +1541,13 @@ function tagBackgroundSwatch(
     }
   };
 
-  for (let x = 0; x < width; x++) {
-    visit(x);
-    visit((height - 1) * width + x);
+  for (let x = roiX0; x < roiX1; x++) {
+    visit(roiY0 * width + x);
+    if (roiY1 - 1 > roiY0) visit((roiY1 - 1) * width + x);
   }
-  for (let y = 1; y < height - 1; y++) {
-    visit(y * width);
-    visit(y * width + (width - 1));
+  for (let y = roiY0 + 1; y < roiY1 - 1; y++) {
+    visit(y * width + roiX0);
+    if (roiX1 - 1 > roiX0) visit(y * width + (roiX1 - 1));
   }
 
   if (borderOpaque < 16) return;
