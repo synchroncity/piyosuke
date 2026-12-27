@@ -36,7 +36,7 @@
             Palette
           </button>
           <button type="button" id="tab-compare" class="mode-tab" role="tab" aria-selected="false">
-            Check WIP
+            Check Art
           </button>
           <button type="button" id="tab-library" class="mode-tab" role="tab" aria-selected="false">
             My Pets <span id="library-count-badge" class="tab-badge">0</span>
@@ -78,7 +78,7 @@
               <button type="button" id="btn-clear-crop" class="btn btn-xs btn-soft hidden" title="Show the full picture again">
                 Reset Crop
               </button>
-              <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Switch between your WIP and the original ref">
+              <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Switch between your drawing and the original ref">
                 Show Ref
               </button>
               <button type="button" id="btn-heatmap" class="btn btn-xs btn-active hidden" title="Highlight spots where colors look off">
@@ -151,7 +151,7 @@
 
           <div id="compare-ref-banner" class="compare-ref-banner hidden">
             <span id="compare-ref-banner-text">Viewing Original Ref</span>
-            <button type="button" id="btn-back-to-wip" class="btn btn-xs">Back to WIP</button>
+            <button type="button" id="btn-back-to-wip" class="btn btn-xs">Back to Drawing</button>
           </div>
 
           <div id="canvas-viewport" class="canvas-viewport">
@@ -278,9 +278,9 @@
 
         <!-- Right column: Compare WIP Rail -->
         <div id="rail-compare" class="rail hidden">
-          <section class="panel" aria-label="WIP Color Check">
+          <section class="panel" aria-label="Color Check">
             <div class="panel-header">
-              <span class="panel-title">WIP Color Check</span>
+              <span class="panel-title">Color Check</span>
             </div>
             <div id="compare-body"></div>
           </section>
@@ -586,8 +586,8 @@
               saved <code>.aco</code> file.
             </li>
             <li>
-              <strong>Check your WIP while coloring</strong>: switch to <strong>Check WIP</strong>, pick your saved
-              pet, paste a screenshot of your Oekaki drawing, and use <strong>Crop</strong> to box just the character
+              <strong>Check your drawing's colors</strong>: switch to <strong>Check Art</strong>, pick your saved
+              pet or character, paste a screenshot of your Oekaki drawing, and use <strong>Crop</strong> to box just the character
               so toolbars are ignored. Tap any color in the checklist to see where it belongs on the original ref!
             </li>
           </ol>
@@ -699,8 +699,8 @@
               its hex code.)
             </li>
             <li>
-              <strong>Bonus — check your WIP:</strong> screenshot your Oekaki drawing mid-coloring, switch Piyosuke to
-              <strong>Check WIP</strong>, pick your saved pet from the dropdown, and paste (<code>⌘V</code> /
+              <strong>Bonus — check your drawing:</strong> screenshot your Oekaki drawing mid-coloring or when finished, switch Piyosuke to
+              <strong>Check Art</strong>, pick your saved pet or character from the dropdown, and paste (<code>⌘V</code> /
               <code>Ctrl+V</code>) to spot any colors that drifted slightly or got missed.
             </li>
           </ol>

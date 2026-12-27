@@ -1348,7 +1348,7 @@ class PiyosukeApp {
         this.wipRoiDisplay = null;
         this.peekRefInCompare = false;
         this.runComparison();
-        this.showToast(`Loaded WIP ${name} (${fullW}×${fullH})`);
+        this.showToast(`Loaded drawing ${name} (${fullW}×${fullH})`);
       }
       this.syncCanvasImage();
       this.renderAll();
@@ -1384,7 +1384,7 @@ class PiyosukeApp {
       }
       const wip = generateDemoCharacter(true);
       this.wipImage = {
-        name: "demo-wip-drifted",
+        name: "sample-drawing",
         width: wip.width,
         height: wip.height,
         rgba: wip.rgba,
@@ -1397,7 +1397,7 @@ class PiyosukeApp {
       this.runComparison();
       this.syncCanvasImage();
       this.renderAll();
-      this.showToast("Loaded sample WIP with a couple off-color spots");
+      this.showToast("Loaded sample drawing with a couple off-color spots");
     }
   }
 
@@ -1535,7 +1535,7 @@ class PiyosukeApp {
     if (roi) {
       this.showToast(`Cropped check area: ${roi.width}×${roi.height}px`);
     } else {
-      this.showToast("Cleared crop area (checking full WIP)");
+      this.showToast("Cleared crop area (checking full drawing)");
     }
   }
 
@@ -1545,7 +1545,7 @@ class PiyosukeApp {
     const active = showingRefInCompare ? this.refImage : isCompare ? this.wipImage : this.refImage;
     const activeRoi = showingRefInCompare ? null : isCompare ? this.wipRoiDisplay : this.refRoiDisplay;
 
-    this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open WIP…" : "Open…";
+    this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open Drawing…" : "Open…";
     this.elCanvasPanel.classList.toggle("is-empty", !active);
     this.elHeatmapBtn.classList.toggle("hidden", !isCompare || showingRefInCompare || !this.wipImage);
     this.elCropRoiBtn.classList.toggle("hidden", showingRefInCompare || !active);
@@ -1564,7 +1564,7 @@ class PiyosukeApp {
       this.elCanvasTitle.textContent = showingRefInCompare
         ? `Original Ref — ${active.name}`
         : isCompare
-          ? `Your WIP — ${active.name}`
+          ? `Your Drawing — ${active.name}`
           : active.name;
       const zoomHint = this.loupeMode
         ? "Eyedropper on: drag to pick a color"
@@ -1577,13 +1577,13 @@ class PiyosukeApp {
       this.inspector.clearImage();
       this.inspector.setRoi(null);
       this.elDropzone.classList.remove("hidden");
-      this.elDropzoneTitle.textContent = isCompare ? "Load your Oekaki WIP" : "Pick a pet or character ref";
+      this.elDropzoneTitle.textContent = isCompare ? "Load your Oekaki drawing" : "Pick a pet or character ref";
       this.elDropzoneDesc.textContent = isCompare
         ? "Drop, paste, or open a screenshot of your Oekaki drawing to spot off-color spots or missed swatches."
         : "Drop, paste, or open any artwork to grab its exact colors and gradients for Oekaki.";
-      this.elLoadDemoBtn.textContent = isCompare ? "Try Sample WIP" : "Try Sample Pet";
+      this.elLoadDemoBtn.textContent = isCompare ? "Try Sample Drawing" : "Try Sample Pet";
       this.elLoadAcoBtn.classList.toggle("hidden", isCompare);
-      this.elCanvasTitle.textContent = isCompare ? "Your Oekaki WIP" : "Pet / Character Ref";
+      this.elCanvasTitle.textContent = isCompare ? "Your Oekaki Drawing" : "Pet / Character Ref";
       this.elCanvasFooterInfo.textContent = "Drop, paste, or open a pet or ref picture";
     }
   }
@@ -1649,7 +1649,7 @@ class PiyosukeApp {
         match.deltaE <= 0.02 ? "exact match" : match.deltaE <= 0.055 ? "close shade" : "different shade";
       void this.copyText(
         copied,
-        `WIP ${sample.hex} → Copied closest${kindTag} ref color ${copied} (${closeness})`,
+        `Drawing ${sample.hex} → Copied closest${kindTag} ref color ${copied} (${closeness})`,
       );
       return;
     }
@@ -2194,7 +2194,7 @@ class PiyosukeApp {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Open a pet ref in Palette, import an .aco file, or pick one of your saved pets above to check your WIP.";
+        "Open a pet ref in Palette, import an .aco file, or pick one of your saved pets or characters above to check your drawing.";
       this.elCompareBody.appendChild(p);
       return;
     }
@@ -2208,13 +2208,13 @@ class PiyosukeApp {
     const loadWipBtn = document.createElement("button");
     loadWipBtn.type = "button";
     loadWipBtn.className = "btn btn-primary btn-xs";
-    loadWipBtn.textContent = this.wipImage ? "Open Another WIP…" : "Open WIP Screenshot…";
+    loadWipBtn.textContent = this.wipImage ? "Open Another Drawing…" : "Open Drawing Screenshot…";
     loadWipBtn.addEventListener("click", () => this.elWipFileInput.click());
 
     const demoWipBtn = document.createElement("button");
     demoWipBtn.type = "button";
     demoWipBtn.className = "btn btn-xs";
-    demoWipBtn.textContent = "Try Sample WIP";
+    demoWipBtn.textContent = "Try Sample Drawing";
     demoWipBtn.addEventListener("click", () => this.loadDemo(true));
 
     leftBtns.append(loadWipBtn, demoWipBtn);
@@ -2296,7 +2296,7 @@ class PiyosukeApp {
       chip.type = "button";
       chip.className = "cov-chip" + (used ? "" : " missing");
       chip.title = used
-        ? `${sw.hex} detected in WIP — tap to copy${ownerIdx !== -1 ? " & locate on reference" : ""}`
+        ? `${sw.hex} found in your drawing — tap to copy${ownerIdx !== -1 ? " & locate on reference" : ""}`
         : `${sw.hex} not yet used — tap to copy${ownerIdx !== -1 ? " & locate on reference" : ""}`;
       const labelSuffix = sw.label ? ` ${sw.label}` : "";
       chip.innerHTML = `<span class="sample-dot" style="background:${sw.hex}"></span>${used ? "✓" : "○"} ${sw.hex}${labelSuffix}`;
@@ -2337,7 +2337,7 @@ class PiyosukeApp {
         const pair = document.createElement("div");
         pair.className = "drift-pair";
         pair.innerHTML = `
-          <span class="drift-chip" style="background:${d.foundHex}" title="In your WIP"></span>
+          <span class="drift-chip" style="background:${d.foundHex}" title="In your drawing"></span>
           <span>${d.foundHex}</span>
           <span class="stop-arrow">→</span>
           <span class="drift-chip" style="background:${d.closestRefHex}" title="Exact ref color"></span>
