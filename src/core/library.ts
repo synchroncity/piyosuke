@@ -35,6 +35,16 @@ export interface LibraryExportBundle {
   version: 1;
   exportedAt: number;
   characters: SavedCharacter[];
+  /** Optional map of characterId -> data:image/... full-resolution reference image (included in Full Backups). */
+  refImages?: Record<string, string>;
+  /** Optional map of characterId -> deletedAt epoch ms so cross-device sync propagates deletions cleanly. */
+  deletedIds?: Record<string, number>;
+}
+
+export interface ParsedLibraryBundle {
+  characters: SavedCharacter[];
+  refImages: Record<string, string>;
+  deletedIds: Record<string, number>;
 }
 
 export interface MultiCharacterPack {
@@ -209,15 +219,29 @@ export function collectAllTags(
 }
 
 /**
- * Serializes a character collection to a versioned portable `.piyosuke.json` backup.
+ * Serializes a character collection to a versioned portable `.piyosuke.json` backup,
+ * optionally embedding full-resolution reference images and/or deletion tombstones for sync.
  */
-export function serializeLibraryBundle(characters: readonly SavedCharacter[]): string {
+export function serializeLibraryBundle(
+  characters: readonly SavedCharacter[],
+  opts?: {
+    refImages?: Record<string, string>;
+    deletedIds?: Record<string, number>;
+    compact?: boolean;
+  },
+): string {
   const bundle: LibraryExportBundle = {
     version: 1,
     exportedAt: Date.now(),
     characters: [...characters],
   };
-  return JSON.stringify(bundle, null, 2);
+  if (opts?.refImages && Object.keys(opts.refImages).length > 0) {
+    bundle.refImages = opts.refImages;
+  }
+  if (opts?.deletedIds && Object.keys(opts.deletedIds).length > 0) {
+    bundle.deletedIds = opts.deletedIds;
+  }
+  return opts?.compact ? JSON.stringify(bundle) : JSON.stringify(bundle, null, 2);
 }
 
 function hydrateRgb(raw: unknown, fallbackHex?: string): RGB | null {
@@ -293,10 +317,10 @@ function hydrateGradient(raw: unknown, idx: number): DetectedGradient | null {
 }
 
 /**
- * Parses and validates a `.piyosuke.json` backup file, rehydrating all OKLab fields safely.
- * Throws an Error with a clear message on invalid JSON or unsupported bundle structure.
+ * Parses a `.piyosuke.json` backup or sync payload, returning characters, embedded
+ * full-resolution reference image data URLs (if present), and deletion tombstones.
  */
-export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
+export function parseLibraryBundleFull(rawJson: string): ParsedLibraryBundle {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -313,7 +337,7 @@ export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
     throw new Error("Unsupported Piyosuke backup format (expected version 1 with characters array)");
   }
 
-  const out: SavedCharacter[] = [];
+  const characters: SavedCharacter[] = [];
   const now = Date.now();
 
   for (let i = 0; i < obj.characters.length; i++) {
@@ -344,7 +368,7 @@ export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
         ? c.thumbnailDataUrl
         : undefined;
 
-    out.push({
+    characters.push({
       id,
       name,
       tags: Array.isArray(c.tags) ? normalizeTags(c.tags.map(String)) : [],
@@ -365,7 +389,33 @@ export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
     });
   }
 
-  return out;
+  const refImages: Record<string, string> = {};
+  if (obj.refImages && typeof obj.refImages === "object" && !Array.isArray(obj.refImages)) {
+    for (const [k, v] of Object.entries(obj.refImages as Record<string, unknown>)) {
+      if (typeof v === "string" && v.startsWith("data:image/")) {
+        refImages[k] = v;
+      }
+    }
+  }
+
+  const deletedIds: Record<string, number> = {};
+  if (obj.deletedIds && typeof obj.deletedIds === "object" && !Array.isArray(obj.deletedIds)) {
+    for (const [k, v] of Object.entries(obj.deletedIds as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+        deletedIds[k] = Math.round(v);
+      }
+    }
+  }
+
+  return { characters, refImages, deletedIds };
+}
+
+/**
+ * Parses and validates a `.piyosuke.json` backup file, rehydrating all OKLab fields safely.
+ * Throws an Error with a clear message on invalid JSON or unsupported bundle structure.
+ */
+export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
+  return parseLibraryBundleFull(rawJson).characters;
 }
 
 /**
@@ -397,6 +447,69 @@ export function mergeLibraryCharacters(
 
   const merged = Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
   return { merged, added, updated };
+}
+
+/**
+ * Last-write-wins sync merge supporting deletion tombstones:
+ * - Newer `updatedAt` wins between two copies of a character.
+ * - A tombstone with `deletedAt >= char.updatedAt` deletes the character across devices.
+ * - Re-saving or undoing a deletion with a newer `updatedAt > deletedAt` cleanly restores it.
+ */
+export function mergeLibraryWithTombstones(
+  localChars: readonly SavedCharacter[],
+  localDeleted: Readonly<Record<string, number>>,
+  remoteChars: readonly SavedCharacter[],
+  remoteDeleted: Readonly<Record<string, number>>,
+): {
+  merged: SavedCharacter[];
+  deletedIds: Record<string, number>;
+  removedIds: string[];
+  added: number;
+  updated: number;
+} {
+  const deletedIds: Record<string, number> = {};
+  for (const [id, ts] of Object.entries(localDeleted)) {
+    if (Number.isFinite(ts) && ts > 0) deletedIds[id] = ts;
+  }
+  for (const [id, ts] of Object.entries(remoteDeleted)) {
+    if (Number.isFinite(ts) && ts > 0) {
+      deletedIds[id] = Math.max(deletedIds[id] ?? 0, ts);
+    }
+  }
+
+  const localById = new Map<string, SavedCharacter>();
+  for (const c of localChars) localById.set(c.id, c);
+
+  const byId = new Map<string, SavedCharacter>();
+  for (const c of localChars) byId.set(c.id, c);
+
+  let added = 0;
+  let updated = 0;
+  for (const c of remoteChars) {
+    const prev = byId.get(c.id);
+    if (!prev) {
+      byId.set(c.id, c);
+      added++;
+    } else if (c.updatedAt > prev.updatedAt) {
+      byId.set(c.id, c);
+      updated++;
+    }
+  }
+
+  const removedIds: string[] = [];
+  for (const [id, c] of byId.entries()) {
+    const delTs = deletedIds[id];
+    if (delTs !== undefined && delTs >= c.updatedAt) {
+      byId.delete(id);
+      if (localById.has(id)) removedIds.push(id);
+    } else if (delTs !== undefined && c.updatedAt > delTs) {
+      // Character was resurrected after deletion; clear obsolete tombstone
+      delete deletedIds[id];
+    }
+  }
+
+  const merged = Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+  return { merged, deletedIds, removedIds, added, updated };
 }
 
 /**

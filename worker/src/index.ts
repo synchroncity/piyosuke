@@ -6,9 +6,11 @@ import {
   resolveAllowedOrigin,
   validateTargetUrl,
 } from "./policy";
+import { handleSyncVaultRequest, type SyncKvNamespace } from "./syncVault";
 
 export interface Env {
   ALLOWED_ORIGINS?: string;
+  SYNC_KV?: SyncKvNamespace;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = "https://synchroncity.github.io,http://localhost:*,http://127.0.0.1:*";
@@ -19,7 +21,8 @@ function corsHeaders(allowedOrigin: string | null): Headers {
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
     headers.set("Vary", "Origin");
   }
-  headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  headers.set("Access-Control-Allow-Methods", "GET, HEAD, PUT, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, X-Sync-Token, If-Match-Rev");
   headers.set("Access-Control-Max-Age", "86400");
   return headers;
 }
@@ -59,11 +62,16 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(allowedOrigin) });
     }
 
+    const reqUrl = new URL(request.url);
+
+    // End-to-end encrypted cross-device sync vault endpoint (server only ever sees ciphertext)
+    if (reqUrl.pathname.startsWith("/sync/")) {
+      return handleSyncVaultRequest(request, reqUrl.pathname, env.SYNC_KV, corsHeaders(allowedOrigin));
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       return jsonError(405, "Method not allowed", allowedOrigin);
     }
-
-    const reqUrl = new URL(request.url);
 
     // Public Chicken Smoothie pet collection / group listing endpoint
     if (reqUrl.pathname === "/cs/group-page") {

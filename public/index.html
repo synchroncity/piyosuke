@@ -311,10 +311,78 @@
                   <button type="button" id="btn-lib-batch-urls" class="pop-menu-item">Import Multiple CS Links…</button>
                   <div class="pop-menu-sep"></div>
                   <button type="button" id="btn-lib-export-json" class="pop-menu-item">Save Backup File</button>
+                  <button type="button" id="btn-lib-export-full" class="pop-menu-item">Save Full Backup (with refs)</button>
+                  <button type="button" id="btn-lib-auto-file" class="pop-menu-item hidden">Link Auto-Backup File…</button>
                   <button type="button" id="btn-lib-import-json" class="pop-menu-item">Load Backup File…</button>
                 </div>
               </details>
             </div>
+          </div>
+
+          <!-- Compact Durability & Sync Strip -->
+          <div id="lib-durability-bar" class="durability-bar">
+            <span id="lib-durability-text" class="durability-text">Saved on this device</span>
+            <div class="toolbar-row">
+              <button type="button" id="btn-lib-quick-backup" class="btn btn-xs hidden">Back Up</button>
+              <button type="button" id="btn-lib-sync-now" class="btn btn-xs hidden">Sync Now</button>
+              <button type="button" id="btn-lib-sync-toggle" class="btn btn-xs btn-soft">Sync Devices</button>
+            </div>
+          </div>
+
+          <!-- End-to-End Encrypted Sync Drawer -->
+          <div id="lib-sync-panel" class="url-loader-bar sync-panel hidden">
+            <div id="sync-setup-view" class="sync-view">
+              <div class="collection-source-row">
+                <div class="collection-source-text">
+                  <strong>Sync Your Pets Across Mac, iPad &amp; Phone</strong>
+                  <span class="url-loader-status">
+                    Locked with your secret 6-word Sync Code before leaving your device—nobody else can read your collection.
+                  </span>
+                </div>
+                <div class="toolbar-row">
+                  <button type="button" id="btn-sync-create" class="btn btn-xs btn-primary">Create Sync Code</button>
+                  <button type="button" id="btn-sync-close" class="btn btn-xs" aria-label="Close sync panel">×</button>
+                </div>
+              </div>
+              <form id="sync-connect-form" class="url-loader-row">
+                <input
+                  id="sync-code-input"
+                  class="url-loader-input"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="Already have a Sync Code? Paste it here (e.g. amber-fox-clover-mist-peach-wren)"
+                  aria-label="Enter existing 6-word Sync Code"
+                />
+                <button type="submit" id="btn-sync-connect" class="btn btn-xs">Connect &amp; Sync</button>
+              </form>
+            </div>
+
+            <div id="sync-active-view" class="sync-view hidden">
+              <div class="collection-source-row">
+                <div class="collection-source-text">
+                  <strong>Cross-Device Sync is On</strong>
+                  <span class="url-loader-status">
+                    Save this Sync Code in Notes—enter it on your other devices to keep your pets in sync.
+                  </span>
+                </div>
+                <div class="toolbar-row">
+                  <button type="button" id="btn-sync-active-close" class="btn btn-xs" aria-label="Close sync panel">×</button>
+                </div>
+              </div>
+              <div class="sync-code-row">
+                <code id="sync-code-display" class="sync-code-pill">••••••-••••••-••••••-••••••-••••••-••••••</code>
+                <div class="toolbar-row">
+                  <button type="button" id="btn-sync-reveal" class="btn btn-xs">Show</button>
+                  <button type="button" id="btn-sync-copy" class="btn btn-xs btn-primary">Copy Code</button>
+                  <button type="button" id="btn-sync-panel-now" class="btn btn-xs">Sync Now</button>
+                  <button type="button" id="btn-sync-disconnect" class="btn btn-xs">Disconnect</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="sync-status-line" class="url-loader-status"></div>
           </div>
 
           <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
@@ -537,12 +605,17 @@
           <div class="guide-section">
             <h4>Where are my saved pets stored? (Who can see them?)</h4>
             <p class="guide-note">
-              <strong>Only on your device—nobody else has your collection!</strong> Your saved pets, palettes, tags,
-              and notes stay right inside your own browser on this computer or iPad. Piyosuke has no accounts, no cloud
-              database, and never sees your Chicken Smoothie login or private pages. When loading a public CS pet
-              picture, Piyosuke only passes the image through so your browser can read its colors, and stores nothing on
-              any server. To back up your saved pets or move them between Mac and iPad, use
-              <strong>My Pets → More ▾ → Save Backup File</strong> and <strong>Load Backup File</strong>.
+              <strong>Only you have your collection.</strong> By default your saved pets stay right in your browser on
+              this device—no account needed. To protect against browser clears or move between Mac and iPad, you have
+              two durable options under <strong>My Pets</strong>:
+              <br />
+              • <strong>Backup File (iCloud Drive / Files):</strong> tap <strong>Back Up</strong> (or
+              <strong>More ▾ → Save Full Backup</strong> to include custom ref pictures; on desktop you can also
+              <strong>Link Auto-Backup File</strong>).
+              <br />
+              • <strong>Sync Devices (optional):</strong> tap <strong>Sync Devices</strong> to create a secret 6-word
+              Sync Code. Your pets are locked with that code right in your browser before syncing, so nobody—not even
+              Piyosuke—can read them.
             </p>
           </div>
           <div class="guide-section">

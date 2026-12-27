@@ -42,12 +42,20 @@ import {
   filterLibraryCharacters,
   mergeLibraryCharacters,
   normalizeTags,
-  parseLibraryBundle,
+  parseLibraryBundleFull,
   serializeLibraryBundle,
   type SavedCharacter,
 } from "./core/library.ts";
 import { contrastInk, parseHex, rgbToHex, rgbToOklab, type RGB } from "./core/oklab.ts";
 import { renderPaletteCardCanvas } from "./core/paletteCard.ts";
+import { runEncryptedSync } from "./core/syncClient.ts";
+import {
+  deriveSyncKeys,
+  generateSyncCode,
+  isValidSyncCode,
+  normalizeSyncCode,
+  type SyncKeyBundle,
+} from "./core/syncCrypto.ts";
 import { LibraryDb } from "./storage/libraryDb.ts";
 import { CanvasInspector, type BackdropMode, type SampledPixel } from "./ui/canvasView.ts";
 
@@ -67,6 +75,23 @@ type AppMode = "extract" | "compare" | "library" | "companion";
 
 const MAX_ANALYSIS_DIM = 1024;
 const RELAY_STORAGE_KEY = "piyosuke-relay-url";
+const LAST_BACKUP_STORAGE_KEY = "piyosuke-last-backup-at";
+const LAST_CHANGE_STORAGE_KEY = "piyosuke-last-lib-change-at";
+const DELETED_IDS_STORAGE_KEY = "piyosuke-deleted-ids";
+const SYNC_CODE_STORAGE_KEY = "piyosuke-sync-code";
+const LAST_SYNC_STORAGE_KEY = "piyosuke-last-sync-at";
+
+interface AutoBackupFileHandle {
+  name: string;
+  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>;
+}
+
+interface FileSystemPickerWindow {
+  showSaveFilePicker?: (opts: {
+    suggestedName?: string;
+    types?: Array<{ description: string; accept: Record<string, string[]> }>;
+  }) => Promise<AutoBackupFileHandle>;
+}
 
 class PiyosukeApp {
   private mode: AppMode = "extract";
@@ -211,6 +236,34 @@ class PiyosukeApp {
   private csSelectedGroupNames = new Set<string>();
   private csCollectionRunning = false;
   private csCollectionAbort = false;
+
+  // Durability & Encrypted Sync state
+  private deletedIds: Record<string, number> = {};
+  private lastBackupAt = 0;
+  private lastLibraryChangeAt = 0;
+  private lastSyncAt = 0;
+  private autoBackupHandle: AutoBackupFileHandle | null = null;
+  private syncCode: string | null = null;
+  private syncKeys: SyncKeyBundle | null = null;
+  private syncCodeVisible = false;
+  private syncInFlight = false;
+  private syncDebounceTimer: number | null = null;
+
+  private elDurabilityText!: HTMLElement;
+  private elQuickBackupBtn!: HTMLButtonElement;
+  private elSyncNowBarBtn!: HTMLButtonElement;
+  private elSyncToggleBtn!: HTMLButtonElement;
+  private elAutoFileBtn!: HTMLButtonElement;
+  private elSyncPanel!: HTMLDivElement;
+  private elSyncSetupView!: HTMLDivElement;
+  private elSyncActiveView!: HTMLDivElement;
+  private elSyncCodeInput!: HTMLInputElement;
+  private elSyncCreateBtn!: HTMLButtonElement;
+  private elSyncConnectBtn!: HTMLButtonElement;
+  private elSyncCodeDisplay!: HTMLElement;
+  private elSyncRevealBtn!: HTMLButtonElement;
+  private elSyncPanelNowBtn!: HTMLButtonElement;
+  private elSyncStatusLine!: HTMLElement;
   private elCompanionSelect!: HTMLSelectElement;
   private elCompanionAcoBtn!: HTMLButtonElement;
   private elCompanionCardBtn!: HTMLButtonElement;
@@ -231,6 +284,7 @@ class PiyosukeApp {
   mount(): void {
     this.initTheme();
     this.relayUrl = resolveEffectiveRelayUrl(localStorage.getItem(RELAY_STORAGE_KEY));
+    this.loadDurabilityState();
     this.cacheDom();
     this.syncRelayUi();
     this.inspector = new CanvasInspector(this.elCanvasViewport, {
@@ -241,8 +295,51 @@ class PiyosukeApp {
     this.bindEvents();
     this.registerServiceWorker();
     this.renderAll();
+    void this.requestPersistentStorage();
     void this.loadLibraryFromDb();
     void this.handleInboundHandoff();
+  }
+
+  private loadDurabilityState(): void {
+    this.lastBackupAt = Number.parseInt(localStorage.getItem(LAST_BACKUP_STORAGE_KEY) ?? "0", 10) || 0;
+    this.lastLibraryChangeAt = Number.parseInt(localStorage.getItem(LAST_CHANGE_STORAGE_KEY) ?? "0", 10) || 0;
+    this.lastSyncAt = Number.parseInt(localStorage.getItem(LAST_SYNC_STORAGE_KEY) ?? "0", 10) || 0;
+    const savedCode = localStorage.getItem(SYNC_CODE_STORAGE_KEY);
+    this.syncCode = savedCode && isValidSyncCode(savedCode) ? normalizeSyncCode(savedCode) : null;
+    try {
+      const rawDel = localStorage.getItem(DELETED_IDS_STORAGE_KEY);
+      if (rawDel) {
+        const parsed = JSON.parse(rawDel) as Record<string, unknown>;
+        const clean: Record<string, number> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === "number" && Number.isFinite(v) && v > 0) clean[k] = Math.round(v);
+        }
+        this.deletedIds = clean;
+      }
+    } catch {
+      this.deletedIds = {};
+    }
+  }
+
+  private persistDeletedIds(): void {
+    try {
+      if (Object.keys(this.deletedIds).length === 0) {
+        localStorage.removeItem(DELETED_IDS_STORAGE_KEY);
+      } else {
+        localStorage.setItem(DELETED_IDS_STORAGE_KEY, JSON.stringify(this.deletedIds));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private async requestPersistentStorage(): Promise<void> {
+    if (!navigator.storage?.persist) return;
+    try {
+      await navigator.storage.persist();
+    } catch {
+      // Ignore unsupported environments
+    }
   }
 
   private async loadLibraryFromDb(): Promise<void> {
@@ -251,6 +348,9 @@ class PiyosukeApp {
     this.renderLibraryView();
     this.renderCompanionView();
     this.renderComparePanel();
+    if (this.syncCode) {
+      void this.performSync(true);
+    }
   }
 
   private initTheme(): void {
@@ -358,6 +458,26 @@ class PiyosukeApp {
     this.elLibCsProgressTrack = $("lib-cs-progress-track");
     this.elLibCsProgressFill = $("lib-cs-progress-fill");
     this.elLibCsStatus = $("lib-cs-status");
+
+    this.elDurabilityText = $("lib-durability-text");
+    this.elQuickBackupBtn = $("btn-lib-quick-backup");
+    this.elSyncNowBarBtn = $("btn-lib-sync-now");
+    this.elSyncToggleBtn = $("btn-lib-sync-toggle");
+    this.elAutoFileBtn = $("btn-lib-auto-file");
+    this.elSyncPanel = $("lib-sync-panel");
+    this.elSyncSetupView = $("sync-setup-view");
+    this.elSyncActiveView = $("sync-active-view");
+    this.elSyncCodeInput = $("sync-code-input");
+    this.elSyncCreateBtn = $("btn-sync-create");
+    this.elSyncConnectBtn = $("btn-sync-connect");
+    this.elSyncCodeDisplay = $("sync-code-display");
+    this.elSyncRevealBtn = $("btn-sync-reveal");
+    this.elSyncPanelNowBtn = $("btn-sync-panel-now");
+    this.elSyncStatusLine = $("sync-status-line");
+
+    if (typeof (window as unknown as FileSystemPickerWindow).showSaveFilePicker === "function") {
+      this.elAutoFileBtn.classList.remove("hidden");
+    }
 
     const appBaseUrl = `${window.location.origin}${window.location.pathname}`;
     this.elLibCsBookmarkletLink.setAttribute("href", buildCsCollectionBookmarklet(appBaseUrl));
@@ -868,7 +988,55 @@ class PiyosukeApp {
       void this.importBatchUrls(this.elLibBatchUrlTextarea.value);
     });
     document.getElementById("btn-lib-export-json")?.addEventListener("click", () => {
-      this.exportLibraryJson();
+      void this.exportLibraryJson(false);
+    });
+    document.getElementById("btn-lib-export-full")?.addEventListener("click", () => {
+      void this.exportLibraryJson(true);
+    });
+    this.elAutoFileBtn.addEventListener("click", () => {
+      void this.linkAutoBackupFile();
+    });
+    this.elQuickBackupBtn.addEventListener("click", () => {
+      void this.exportLibraryJson(false);
+    });
+    this.elSyncToggleBtn.addEventListener("click", () => {
+      const opening = this.elSyncPanel.classList.contains("hidden");
+      this.elSyncPanel.classList.toggle("hidden", !opening);
+      if (opening) {
+        this.elLibCsPanel.classList.add("hidden");
+        this.elLibBatchUrlPanel.classList.add("hidden");
+        this.renderSyncPanel();
+      }
+    });
+    document.getElementById("btn-sync-close")?.addEventListener("click", () => {
+      this.elSyncPanel.classList.add("hidden");
+    });
+    document.getElementById("btn-sync-active-close")?.addEventListener("click", () => {
+      this.elSyncPanel.classList.add("hidden");
+    });
+    this.elSyncCreateBtn.addEventListener("click", () => {
+      void this.createNewSyncCode();
+    });
+    document.getElementById("sync-connect-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      void this.connectExistingSyncCode(this.elSyncCodeInput.value);
+    });
+    this.elSyncRevealBtn.addEventListener("click", () => {
+      this.syncCodeVisible = !this.syncCodeVisible;
+      this.renderSyncPanel();
+    });
+    document.getElementById("btn-sync-copy")?.addEventListener("click", () => {
+      if (!this.syncCode) return;
+      void this.copyText(this.syncCode, "Copied your 6-word Sync Code — save it in Notes!");
+    });
+    this.elSyncNowBarBtn.addEventListener("click", () => {
+      void this.performSync(false);
+    });
+    this.elSyncPanelNowBtn.addEventListener("click", () => {
+      void this.performSync(false);
+    });
+    document.getElementById("btn-sync-disconnect")?.addEventListener("click", () => {
+      this.disconnectSync();
     });
     document.getElementById("btn-lib-import-json")?.addEventListener("click", () => {
       this.elLibJsonInput.click();
@@ -2281,10 +2449,13 @@ class PiyosukeApp {
       updatedAt: now,
     };
 
+    delete this.deletedIds[saved.id];
+    this.persistDeletedIds();
     await this.libraryDb.saveCharacter(saved, refBlob);
     this.activeCharacterId = saved.id;
     this.library = await this.libraryDb.listCharacters();
     this.elSaveCharPanel.classList.add("hidden");
+    this.markLibraryChanged();
     this.renderAll();
     this.showToast(existing ? `Updated “${saved.name}” in My Pets` : `Saved “${saved.name}” to My Pets`);
   }
@@ -2307,7 +2478,17 @@ class PiyosukeApp {
     this.showToast(`Loaded “${char.name}”`);
 
     const loadId = char.id;
-    const storedBlob = await this.libraryDb.getRefImageBlob(char.id);
+    let storedBlob = await this.libraryDb.getRefImageBlob(char.id);
+    if (!storedBlob && char.sourceUrl && this.relayUrl && this.activeCharacterId === loadId) {
+      const parsedSource = parseImageInputUrl(char.sourceUrl);
+      if (parsedSource?.isCsHost) {
+        const fetched = await this.fetchCsPetBlob(parsedSource.url, null);
+        if (fetched && this.activeCharacterId === loadId) {
+          storedBlob = fetched;
+          void this.libraryDb.saveRefImageBlob(char.id, fetched);
+        }
+      }
+    }
     if (storedBlob && this.activeCharacterId === loadId) {
       try {
         const bitmap = await createImageBitmap(storedBlob);
@@ -2372,26 +2553,34 @@ class PiyosukeApp {
     const blob = await this.libraryDb.getRefImageBlob(char.id);
     await this.libraryDb.saveCharacter(copy, blob);
     this.library = await this.libraryDb.listCharacters();
+    this.markLibraryChanged();
     this.renderAll();
-    this.showToast(`Duplicated “${char.name}”`);
+    this.showToast(`Made a copy of “${char.name}”`);
   }
 
   private async deleteSavedCharacter(char: SavedCharacter): Promise<void> {
     const prevBlob = await this.libraryDb.getRefImageBlob(char.id);
     const snapshot = structuredClone(char);
     await this.libraryDb.deleteCharacter(char.id);
+    this.deletedIds[char.id] = Date.now();
+    this.persistDeletedIds();
     this.selectedLibraryIds.delete(char.id);
     if (this.activeCharacterId === char.id) this.activeCharacterId = null;
     this.library = await this.libraryDb.listCharacters();
+    this.markLibraryChanged();
     this.renderAll();
     this.showToast(`Deleted “${char.name}”`, {
       label: "Undo",
       onUndo: () => {
         void (async () => {
-          await this.libraryDb.saveCharacter(snapshot, prevBlob);
+          const restored: SavedCharacter = { ...snapshot, updatedAt: Date.now() };
+          delete this.deletedIds[restored.id];
+          this.persistDeletedIds();
+          await this.libraryDb.saveCharacter(restored, prevBlob);
           this.library = await this.libraryDb.listCharacters();
+          this.markLibraryChanged();
           this.renderAll();
-          this.showToast(`Restored “${snapshot.name}”`);
+          this.showToast(`Restored “${restored.name}”`);
         })();
       },
     });
@@ -2494,11 +2683,12 @@ class PiyosukeApp {
     }
 
     this.library = await this.libraryDb.listCharacters();
+    if (imported > 0) this.markLibraryChanged();
     this.renderAll();
     this.showToast(
       failed > 0
-        ? `Imported ${imported} into Library (${failed} skipped)`
-        : `Imported ${imported} characters into Library`,
+        ? `Imported ${imported} into My Pets (${failed} skipped)`
+        : `Imported ${imported} pets into My Pets`,
     );
   }
 
@@ -2771,7 +2961,8 @@ class PiyosukeApp {
           : "Collection import complete";
       this.setCsCollectionStatus(`${prefix}: ${summaryParts.join(" · ")}.`, imported === 0 && failed > 0);
       if (imported > 0) {
-        this.showToast(`Imported ${imported} Chicken Smoothie pet${imported === 1 ? "" : "s"} into Library`);
+        this.markLibraryChanged();
+        this.showToast(`Imported ${imported} Chicken Smoothie pet${imported === 1 ? "" : "s"} into My Pets`);
       }
     }
   }
@@ -2841,6 +3032,7 @@ class PiyosukeApp {
 
     this.elLibBatchUrlRunBtn.disabled = false;
     this.library = await this.libraryDb.listCharacters();
+    if (imported > 0) this.markLibraryChanged();
     this.renderAll();
 
     if (imported === 0 && failed > 0 && !this.relayUrl) {
@@ -2855,36 +3047,393 @@ class PiyosukeApp {
     }
   }
 
-  private exportLibraryJson(): void {
+  private markLibraryChanged(): void {
+    this.lastLibraryChangeAt = Date.now();
+    try {
+      localStorage.setItem(LAST_CHANGE_STORAGE_KEY, String(this.lastLibraryChangeAt));
+    } catch {
+      // Ignore storage errors
+    }
+    if (this.autoBackupHandle) {
+      void this.writeAutoBackupFile(true);
+    }
+    if (this.syncCode) {
+      if (this.syncDebounceTimer !== null) window.clearTimeout(this.syncDebounceTimer);
+      this.syncDebounceTimer = window.setTimeout(() => {
+        this.syncDebounceTimer = null;
+        void this.performSync(true);
+      }, 1500);
+    }
+    this.renderDurabilityBar();
+  }
+
+  private blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error ?? new Error("Could not read image blob"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  private dataUrlToBlob(dataUrl: string): Blob | null {
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match?.[1] || !match[2]) return null;
+    try {
+      const bin = atob(match[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: match[1] });
+    } catch {
+      return null;
+    }
+  }
+
+  private async exportLibraryJson(includeFullRefs: boolean): Promise<void> {
     if (this.library.length === 0) {
       this.showToast("Save a pet or character first before making a backup");
       return;
     }
-    const json = serializeLibraryBundle(this.library);
+
+    let refImages: Record<string, string> | undefined;
+    if (includeFullRefs) {
+      refImages = {};
+      for (const char of this.library) {
+        const blob = await this.libraryDb.getRefImageBlob(char.id);
+        if (!blob) continue;
+        try {
+          refImages[char.id] = await this.blobToDataUrl(blob);
+        } catch {
+          // Skip unreadable blob
+        }
+      }
+    }
+
+    const json = serializeLibraryBundle(this.library, {
+      refImages,
+      deletedIds: this.deletedIds,
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const filename = includeFullRefs
+      ? `piyosuke-my-pets-full-${day}.piyosuke.json`
+      : `piyosuke-my-pets-${day}.piyosuke.json`;
     const blob = new Blob([json], { type: "application/json" });
+
+    // On iPad/iPhone Safari, offer the native Share Sheet so saving straight to iCloud Drive / Files is 1 tap
+    const isTouchDevice = navigator.maxTouchPoints > 0 && /iPad|iPhone|Macintosh/i.test(navigator.userAgent);
+    if (isTouchDevice && typeof navigator.share === "function" && typeof File !== "undefined") {
+      try {
+        const file = new File([blob], filename, { type: "application/json" });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Piyosuke My Pets Backup",
+          });
+          this.recordBackupCompleted();
+          this.showToast(`Backed up ${this.library.length} pets`);
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Fall back to regular download below
+      }
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const day = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `piyosuke-my-pets-${day}.piyosuke.json`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.showToast(`Saved backup of ${this.library.length} pets`);
+    this.recordBackupCompleted();
+    const refCount = refImages ? Object.keys(refImages).length : 0;
+    this.showToast(
+      includeFullRefs
+        ? `Saved full backup (${this.library.length} pets, ${refCount} ref pictures)`
+        : `Saved backup of ${this.library.length} pets`,
+    );
+  }
+
+  private recordBackupCompleted(): void {
+    this.lastBackupAt = Date.now();
+    try {
+      localStorage.setItem(LAST_BACKUP_STORAGE_KEY, String(this.lastBackupAt));
+    } catch {
+      // Ignore storage errors
+    }
+    this.renderDurabilityBar();
+  }
+
+  private async linkAutoBackupFile(): Promise<void> {
+    const picker = (window as unknown as FileSystemPickerWindow).showSaveFilePicker;
+    if (!picker) {
+      this.showToast("Auto-backup files are supported on desktop Chrome/Edge — use Save Backup File here");
+      return;
+    }
+    try {
+      const handle = await picker({
+        suggestedName: "piyosuke-my-pets.piyosuke.json",
+        types: [{ description: "Piyosuke Backup File", accept: { "application/json": [".json"] } }],
+      });
+      this.autoBackupHandle = handle;
+      await this.writeAutoBackupFile(false);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      this.showToast("Couldn't link auto-backup file");
+    }
+  }
+
+  private async writeAutoBackupFile(silent: boolean): Promise<void> {
+    if (!this.autoBackupHandle) return;
+    try {
+      const json = serializeLibraryBundle(this.library, { deletedIds: this.deletedIds });
+      const writable = await this.autoBackupHandle.createWritable();
+      await writable.write(json);
+      await writable.close();
+      this.recordBackupCompleted();
+      if (!silent) {
+        this.showToast(`Auto-saving backups to ${this.autoBackupHandle.name}`);
+      }
+    } catch {
+      if (!silent) {
+        this.showToast("Couldn't write to auto-backup file — pick it again under More ▾");
+      }
+      this.autoBackupHandle = null;
+      this.renderDurabilityBar();
+    }
   }
 
   private async importLibraryJsonFile(file: File): Promise<void> {
     try {
-      const incoming = parseLibraryBundle(await file.text());
-      const { merged, added, updated } = mergeLibraryCharacters(this.library, incoming);
-      await this.libraryDb.saveManyCharacters(merged);
+      const parsed = parseLibraryBundleFull(await file.text());
+      const { merged, added, updated } = mergeLibraryCharacters(this.library, parsed.characters);
+      const refBlobs = new Map<string, Blob>();
+      for (const [id, dataUrl] of Object.entries(parsed.refImages)) {
+        const blob = this.dataUrlToBlob(dataUrl);
+        if (blob) refBlobs.set(id, blob);
+      }
+      await this.libraryDb.saveManyCharacters(merged, refBlobs);
+      for (const c of parsed.characters) {
+        delete this.deletedIds[c.id];
+      }
+      this.persistDeletedIds();
       this.library = await this.libraryDb.listCharacters();
+      this.markLibraryChanged();
       this.renderAll();
-      this.showToast(`Loaded backup: ${added} added, ${updated} updated`);
+      this.showToast(
+        refBlobs.size > 0
+          ? `Loaded backup: ${added} added, ${updated} updated (${refBlobs.size} ref pictures)`
+          : `Loaded backup: ${added} added, ${updated} updated`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Invalid backup file";
       this.showToast(`Couldn't load backup: ${msg}`);
+    }
+  }
+
+  private setSyncStatus(message: string, isError = false): void {
+    this.elSyncStatusLine.textContent = message;
+    this.elSyncStatusLine.classList.toggle("is-error", isError);
+  }
+
+  private async ensureSyncKeys(code: string): Promise<SyncKeyBundle> {
+    const norm = normalizeSyncCode(code);
+    if (this.syncKeys && this.syncKeys.normalizedCode === norm) return this.syncKeys;
+    this.syncKeys = await deriveSyncKeys(norm);
+    return this.syncKeys;
+  }
+
+  private async createNewSyncCode(): Promise<void> {
+    if (this.syncInFlight) return;
+    const freshCode = generateSyncCode();
+    this.syncCode = freshCode;
+    this.syncKeys = null;
+    this.syncCodeVisible = true;
+    localStorage.setItem(SYNC_CODE_STORAGE_KEY, freshCode);
+    this.renderSyncPanel();
+    this.renderDurabilityBar();
+    await this.performSync(false);
+  }
+
+  private async connectExistingSyncCode(raw: string): Promise<void> {
+    if (this.syncInFlight) return;
+    const norm = normalizeSyncCode(raw);
+    if (!isValidSyncCode(norm)) {
+      this.setSyncStatus("Enter a 6-word Sync Code (e.g. amber-fox-clover-mist-peach-wren).", true);
+      return;
+    }
+    this.syncCode = norm;
+    this.syncKeys = null;
+    this.syncCodeVisible = false;
+    localStorage.setItem(SYNC_CODE_STORAGE_KEY, norm);
+    this.elSyncCodeInput.value = "";
+    this.renderSyncPanel();
+    this.renderDurabilityBar();
+    await this.performSync(false);
+  }
+
+  private disconnectSync(): void {
+    if (this.syncDebounceTimer !== null) {
+      window.clearTimeout(this.syncDebounceTimer);
+      this.syncDebounceTimer = null;
+    }
+    this.syncCode = null;
+    this.syncKeys = null;
+    this.syncCodeVisible = false;
+    this.lastSyncAt = 0;
+    localStorage.removeItem(SYNC_CODE_STORAGE_KEY);
+    localStorage.removeItem(LAST_SYNC_STORAGE_KEY);
+    this.setSyncStatus("Disconnected — all your saved pets are still safe on this device.");
+    this.renderSyncPanel();
+    this.renderDurabilityBar();
+    this.showToast("Disconnected sync on this device (local pets kept)");
+  }
+
+  private async performSync(silent: boolean): Promise<void> {
+    if (!this.syncCode || this.syncInFlight) return;
+    if (!this.relayUrl) {
+      if (!silent) {
+        this.setSyncStatus("Turn the default CS link helper back on under Palette → CS Link → Settings → Default.", true);
+      }
+      return;
+    }
+
+    this.syncInFlight = true;
+    this.elSyncCreateBtn.disabled = true;
+    this.elSyncConnectBtn.disabled = true;
+    this.elSyncNowBarBtn.disabled = true;
+    this.elSyncPanelNowBtn.disabled = true;
+    if (!silent) this.setSyncStatus("Locking & syncing your pets…");
+    this.renderDurabilityBar();
+
+    try {
+      const keys = await this.ensureSyncKeys(this.syncCode);
+      const res = await runEncryptedSync({
+        baseUrl: this.relayUrl,
+        keys,
+        localCharacters: this.library,
+        localDeletedIds: this.deletedIds,
+      });
+
+      if (res.removedIds.length > 0) {
+        await this.libraryDb.deleteManyCharacters(res.removedIds);
+        for (const id of res.removedIds) {
+          this.selectedLibraryIds.delete(id);
+          if (this.activeCharacterId === id) this.activeCharacterId = null;
+        }
+      }
+      if (res.mergedCharacters.length > 0) {
+        await this.libraryDb.saveManyCharacters(res.mergedCharacters);
+      }
+
+      this.deletedIds = res.mergedDeletedIds;
+      this.persistDeletedIds();
+      this.library = await this.libraryDb.listCharacters();
+
+      this.lastSyncAt = Date.now();
+      localStorage.setItem(LAST_SYNC_STORAGE_KEY, String(this.lastSyncAt));
+      this.renderAll();
+
+      const parts: string[] = [];
+      if (res.addedFromRemote > 0) parts.push(`${res.addedFromRemote} pulled from another device`);
+      if (res.updatedFromRemote > 0) parts.push(`${res.updatedFromRemote} updated`);
+      if (res.removedIds.length > 0) parts.push(`${res.removedIds.length} removed`);
+      const summary = parts.length > 0 ? `Synced (${parts.join(", ")})` : "All synced up!";
+      this.setSyncStatus(`${summary} · ${this.library.length} pet${this.library.length === 1 ? "" : "s"}`);
+      if (!silent) this.showToast(summary);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not sync right now";
+      this.setSyncStatus(`Sync error: ${msg}`, true);
+      if (!silent) this.showToast(`Sync failed: ${msg}`);
+    } finally {
+      this.syncInFlight = false;
+      this.elSyncCreateBtn.disabled = false;
+      this.elSyncConnectBtn.disabled = false;
+      this.elSyncNowBarBtn.disabled = false;
+      this.elSyncPanelNowBtn.disabled = false;
+      this.renderDurabilityBar();
+    }
+  }
+
+  private formatRelativeTime(ts: number): string {
+    if (!ts) return "never";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return "just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  private renderSyncPanel(): void {
+    const connected = Boolean(this.syncCode);
+    this.elSyncSetupView.classList.toggle("hidden", connected);
+    this.elSyncActiveView.classList.toggle("hidden", !connected);
+    if (connected && this.syncCode) {
+      this.elSyncCodeDisplay.textContent = this.syncCodeVisible
+        ? this.syncCode
+        : "••••••-••••••-••••••-••••••-••••••-••••••";
+      this.elSyncRevealBtn.textContent = this.syncCodeVisible ? "Hide" : "Show";
+    }
+  }
+
+  private renderDurabilityBar(): void {
+    this.renderSyncPanel();
+    this.elDurabilityText.classList.remove("is-warn", "is-ok");
+
+    if (this.syncCode) {
+      this.elQuickBackupBtn.classList.add("hidden");
+      this.elSyncNowBarBtn.classList.remove("hidden");
+      this.elSyncToggleBtn.textContent = "Sync Code…";
+      if (this.syncInFlight) {
+        this.elDurabilityText.textContent = "Syncing across your devices…";
+      } else if (this.lastSyncAt > 0) {
+        this.elDurabilityText.textContent = `Synced across devices · ${this.formatRelativeTime(this.lastSyncAt)}`;
+        this.elDurabilityText.classList.add("is-ok");
+      } else {
+        this.elDurabilityText.textContent = "Sync connected — tap Sync Now";
+      }
+      return;
+    }
+
+    this.elSyncNowBarBtn.classList.add("hidden");
+    this.elSyncToggleBtn.textContent = "Sync Devices";
+
+    if (this.autoBackupHandle) {
+      this.elQuickBackupBtn.classList.add("hidden");
+      this.elDurabilityText.textContent = `Auto-saving backups to ${this.autoBackupHandle.name} · ${this.formatRelativeTime(this.lastBackupAt)}`;
+      this.elDurabilityText.classList.add("is-ok");
+      return;
+    }
+
+    const isIosSafariTab =
+      /iPad|iPhone/i.test(navigator.userAgent) &&
+      !(window.navigator as Navigator & { standalone?: boolean }).standalone &&
+      !window.matchMedia?.("(display-mode: standalone)").matches;
+
+    if (this.library.length === 0) {
+      this.elQuickBackupBtn.classList.add("hidden");
+      this.elDurabilityText.textContent = isIosSafariTab
+        ? "Saved on this device · Tip: Add to Home Screen or turn on Sync Devices"
+        : "Saved on this device · Turn on Sync Devices or back up to a file anytime";
+      return;
+    }
+
+    const hasUnsavedBackup = this.lastBackupAt === 0 || this.lastLibraryChangeAt > this.lastBackupAt;
+    if (hasUnsavedBackup) {
+      this.elQuickBackupBtn.classList.remove("hidden");
+      this.elDurabilityText.classList.add("is-warn");
+      const base = this.lastBackupAt === 0 ? "Not backed up yet" : "New changes since last backup";
+      this.elDurabilityText.textContent = isIosSafariTab
+        ? `${base} · Add to Home Screen or save to iCloud Files so Safari keeps your pets`
+        : `${base} · Save a backup file or turn on Sync Devices`;
+    } else {
+      this.elQuickBackupBtn.classList.add("hidden");
+      this.elDurabilityText.classList.add("is-ok");
+      this.elDurabilityText.textContent = `Backed up ${this.formatRelativeTime(this.lastBackupAt)}`;
     }
   }
 
@@ -2955,6 +3504,7 @@ class PiyosukeApp {
   }
 
   private renderLibraryView(): void {
+    this.renderDurabilityBar();
     // Tag filter chips
     this.elLibTagChips.innerHTML = "";
     const allTags = collectAllTags(this.library);

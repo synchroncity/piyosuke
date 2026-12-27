@@ -83,20 +83,71 @@ export class LibraryDb {
     });
   }
 
-  async saveManyCharacters(chars: readonly SavedCharacter[]): Promise<void> {
-    if (chars.length === 0) return;
+  async saveManyCharacters(
+    chars: readonly SavedCharacter[],
+    refBlobs?: ReadonlyMap<string, Blob>,
+  ): Promise<void> {
+    if (chars.length === 0 && (!refBlobs || refBlobs.size === 0)) return;
     const db = await this.open();
     if (!db) {
       for (const c of chars) this.memCharacters.set(c.id, c);
+      if (refBlobs) {
+        for (const [id, blob] of refBlobs.entries()) this.memRefImages.set(id, blob);
+      }
+      return;
+    }
+
+    const hasBlobs = Boolean(refBlobs && refBlobs.size > 0);
+    await new Promise<void>((resolve, reject) => {
+      const stores = hasBlobs ? [STORE_CHARACTERS, STORE_REF_IMAGES] : [STORE_CHARACTERS];
+      const tx = db.transaction(stores, "readwrite");
+      const store = tx.objectStore(STORE_CHARACTERS);
+      for (const c of chars) store.put(c);
+      if (hasBlobs && refBlobs) {
+        const refStore = tx.objectStore(STORE_REF_IMAGES);
+        for (const [id, blob] of refBlobs.entries()) refStore.put(blob, id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB batch save failed"));
+    });
+  }
+
+  async saveRefImageBlob(id: string, blob: Blob): Promise<void> {
+    const db = await this.open();
+    if (!db) {
+      this.memRefImages.set(id, blob);
       return;
     }
 
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_CHARACTERS, "readwrite");
-      const store = tx.objectStore(STORE_CHARACTERS);
-      for (const c of chars) store.put(c);
+      const tx = db.transaction(STORE_REF_IMAGES, "readwrite");
+      tx.objectStore(STORE_REF_IMAGES).put(blob, id);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB batch save failed"));
+      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB ref image save failed"));
+    });
+  }
+
+  async deleteManyCharacters(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const db = await this.open();
+    if (!db) {
+      for (const id of ids) {
+        this.memCharacters.delete(id);
+        this.memRefImages.delete(id);
+      }
+      return;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_CHARACTERS, STORE_REF_IMAGES], "readwrite");
+      const cStore = tx.objectStore(STORE_CHARACTERS);
+      const rStore = tx.objectStore(STORE_REF_IMAGES);
+      for (const id of ids) {
+        cStore.delete(id);
+        rStore.delete(id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB batch delete failed"));
     });
   }
 
