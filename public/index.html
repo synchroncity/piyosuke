@@ -315,24 +315,45 @@
           </div>
 
           <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
-            <form id="lib-cs-collection-form" class="url-loader-row">
-              <input
-                id="lib-cs-collection-input"
-                class="url-loader-input"
-                type="text"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                placeholder="Paste your CS Profile URL, “My pets” / Group URL, or User ID (e.g. 1840)"
-                aria-label="Chicken Smoothie User ID or pet collection URL"
-              />
-              <button type="submit" id="btn-lib-cs-load-groups" class="btn btn-xs btn-primary">
-                Load Groups
-              </button>
-              <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close CS collection importer">
-                ×
-              </button>
-            </form>
+            <div class="collection-source-row">
+              <div class="collection-source-text">
+                <strong>1-Click CS Collection Bookmarklet</strong>
+                <span class="url-loader-status">
+                  Drag to your bookmarks bar (or copy into an iPad Safari bookmark). Open any Chicken Smoothie
+                  <em>My pets</em> page (public or private) and tap it to send one group or your whole collection here.
+                </span>
+              </div>
+              <div class="toolbar-row">
+                <a
+                  id="btn-cs-bookmarklet"
+                  class="btn btn-xs btn-primary bookmarklet-link"
+                  href="#"
+                  title="Drag this button to your bookmarks bar"
+                >
+                  Send CS Pets → Piyosuke
+                </a>
+                <button type="button" id="btn-cs-copy-bookmarklet" class="btn btn-xs">
+                  Copy Bookmarklet
+                </button>
+                <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close CS collection importer">
+                  ×
+                </button>
+              </div>
+            </div>
+
+            <div class="collection-manual-row">
+              <textarea
+                id="lib-cs-paste-input"
+                class="batch-url-textarea"
+                rows="2"
+                placeholder="Or paste Chicken Smoothie pet links (viewpet.php?id=…), BBCode, or saved My Pets page HTML…"
+                aria-label="Paste Chicken Smoothie pet links or saved HTML"
+              ></textarea>
+              <div class="toolbar-row">
+                <button type="button" id="btn-lib-cs-scan" class="btn btn-xs">Scan Pasted Pets</button>
+                <button type="button" id="btn-lib-cs-file" class="btn btn-xs">Load Saved .html…</button>
+              </div>
+            </div>
 
             <div id="lib-cs-groups-wrap" class="collection-groups-wrap hidden">
               <div class="collection-groups-header">
@@ -367,7 +388,7 @@
 
               <div class="toolbar-row">
                 <button type="button" id="btn-lib-cs-import" class="btn btn-xs btn-primary">
-                  Import Selected Groups
+                  Import Selected Pets
                 </button>
                 <button type="button" id="btn-lib-cs-stop" class="btn btn-xs hidden">Stop</button>
               </div>
@@ -377,7 +398,7 @@
               <div id="lib-cs-progress-fill" class="collection-progress-fill"></div>
             </div>
             <div id="lib-cs-status" class="url-loader-status">
-              Fetches public Chicken Smoothie pet groups at lossless transparent PNG quality and mirrors group folders as Library tags.
+              Fetches lossless transparent PNGs via the built-in relay, deduplicates identical pet art, and mirrors CS groups as Library tags.
             </div>
           </div>
 
@@ -437,6 +458,7 @@
     <input id="aco-input" type="file" accept=".aco" class="hidden" />
     <input id="batch-file-input" type="file" accept="image/*,.aco" multiple class="hidden" />
     <input id="lib-json-input" type="file" accept=".json,.piyosuke.json,application/json" class="hidden" />
+    <input id="cs-html-input" type="file" accept=".html,.htm,text/html" multiple class="hidden" />
 
     <!-- Help & Guides Modal -->
     <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
@@ -554,8 +576,8 @@
             </li>
             <li>
               <strong>Pull your pets or characters into Piyosuke:</strong> open the <strong>Library</strong> tab →
-              <strong>+ Import CS Pets</strong> and paste your <em>My pets</em> / profile URL (or User ID) to pull whole
-              pet groups at once—or for any single pet/character (including from the
+              <strong>+ Import CS Pets</strong> to grab the 1-click bookmarklet (works on both public and private
+              <em>My pets</em> pages) or paste pet links / saved <code>.html</code> pages—or for any single pet/character (including from the
               <a href="https://www.chickensmoothie.com/archive/" target="_blank" rel="noopener noreferrer">Pet Archive</a>
               or
               <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=128" target="_blank" rel="noopener noreferrer">Reference Sheets</a>),

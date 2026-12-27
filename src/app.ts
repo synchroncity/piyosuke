@@ -11,15 +11,18 @@ import {
   type ComparisonResult,
 } from "./core/compare.ts";
 import {
+  buildCsCollectionBookmarklet,
+  decodeCsPetsHandoff,
+  parseCsPetsFromTextOrHtml,
+  type CsCollectionPayload,
+  type ImportedCsPet,
+} from "./core/csCollection.ts";
+import {
   DEFAULT_RELAY_URL,
-  buildCsGroupPageRelayUrl,
   buildRelayFetchUrl,
   normalizeRelayUrl,
-  parseCsCollectionInput,
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
-  type CsGroupPageResult,
-  type CsPetGroup,
 } from "./core/csUrl.ts";
 import { generateDemoCharacter } from "./core/demo.ts";
 import {
@@ -187,9 +190,9 @@ class PiyosukeApp {
   private elLibBatchUrlStatus!: HTMLElement;
   private elLibBatchUrlRunBtn!: HTMLButtonElement;
   private elLibCsPanel!: HTMLDivElement;
-  private elLibCsForm!: HTMLFormElement;
-  private elLibCsInput!: HTMLInputElement;
-  private elLibCsLoadBtn!: HTMLButtonElement;
+  private elLibCsBookmarkletLink!: HTMLAnchorElement;
+  private elLibCsPasteInput!: HTMLTextAreaElement;
+  private elLibCsHtmlInput!: HTMLInputElement;
   private elLibCsGroupsWrap!: HTMLDivElement;
   private elLibCsOwnerSummary!: HTMLElement;
   private elLibCsGroupsList!: HTMLDivElement;
@@ -202,11 +205,9 @@ class PiyosukeApp {
   private elLibCsProgressTrack!: HTMLDivElement;
   private elLibCsProgressFill!: HTMLDivElement;
   private elLibCsStatus!: HTMLElement;
-  private csCollectionUserId = "";
-  private csCollectionUsername: string | null = null;
-  private csCollectionGroups: CsPetGroup[] = [];
-  private csCollectionSelectedGroupIds = new Set<string>();
-  private csCollectionFirstPageCache: CsGroupPageResult | null = null;
+  private csStagedOwner: string | null = null;
+  private csStagedGroups: Array<{ name: string; pets: ImportedCsPet[] }> = [];
+  private csSelectedGroupNames = new Set<string>();
   private csCollectionRunning = false;
   private csCollectionAbort = false;
   private elCompanionSelect!: HTMLSelectElement;
@@ -339,9 +340,9 @@ class PiyosukeApp {
     this.elLibBatchUrlStatus = $("lib-batch-url-status");
     this.elLibBatchUrlRunBtn = $("btn-lib-batch-url-run");
     this.elLibCsPanel = $("lib-cs-collection-panel");
-    this.elLibCsForm = $("lib-cs-collection-form");
-    this.elLibCsInput = $("lib-cs-collection-input");
-    this.elLibCsLoadBtn = $("btn-lib-cs-load-groups");
+    this.elLibCsBookmarkletLink = $("btn-cs-bookmarklet");
+    this.elLibCsPasteInput = $("lib-cs-paste-input");
+    this.elLibCsHtmlInput = $("cs-html-input");
     this.elLibCsGroupsWrap = $("lib-cs-groups-wrap");
     this.elLibCsOwnerSummary = $("lib-cs-owner-summary");
     this.elLibCsGroupsList = $("lib-cs-groups-list");
@@ -354,6 +355,9 @@ class PiyosukeApp {
     this.elLibCsProgressTrack = $("lib-cs-progress-track");
     this.elLibCsProgressFill = $("lib-cs-progress-fill");
     this.elLibCsStatus = $("lib-cs-status");
+
+    const appBaseUrl = `${window.location.origin}${window.location.pathname}`;
+    this.elLibCsBookmarkletLink.setAttribute("href", buildCsCollectionBookmarklet(appBaseUrl));
     this.elCompanionSelect = $("companion-char-select");
     this.elCompanionAcoBtn = $("btn-companion-aco");
     this.elCompanionCardBtn = $("btn-companion-card");
@@ -755,33 +759,74 @@ class PiyosukeApp {
       this.elLibCsPanel.classList.toggle("hidden", !opening);
       if (opening) {
         this.elLibBatchUrlPanel.classList.add("hidden");
-        this.elLibCsInput.focus();
       }
     });
     document.getElementById("btn-lib-cs-close")?.addEventListener("click", () => {
       if (this.csCollectionRunning) this.csCollectionAbort = true;
       this.elLibCsPanel.classList.add("hidden");
     });
-    this.elLibCsForm.addEventListener("submit", (e) => {
+    this.elLibCsBookmarkletLink.addEventListener("click", (e) => {
       e.preventDefault();
-      void this.loadCsCollectionGroups();
+      this.showToast("Drag this button to your bookmarks bar (or tap Copy Bookmarklet for iPad)");
+    });
+    document.getElementById("btn-cs-copy-bookmarklet")?.addEventListener("click", async () => {
+      const code = this.elLibCsBookmarkletLink.getAttribute("href") ?? "";
+      if (!code) return;
+      await this.copyText(code, "Copied bookmarklet! Edit any bookmark on iPad Safari and paste as its URL");
+    });
+    document.getElementById("btn-lib-cs-scan")?.addEventListener("click", () => {
+      const payload = parseCsPetsFromTextOrHtml(this.elLibCsPasteInput.value);
+      if (payload.pets.length === 0) {
+        this.setCsCollectionStatus(
+          "No Chicken Smoothie pets found. Paste viewpet.php?id=… links, BBCode, or saved My Pets HTML.",
+          true,
+        );
+        return;
+      }
+      this.stageCsCollectionPayload(payload);
+    });
+    document.getElementById("btn-lib-cs-file")?.addEventListener("click", () => {
+      this.elLibCsHtmlInput.click();
+    });
+    this.elLibCsHtmlInput.addEventListener("change", async () => {
+      const files = this.elLibCsHtmlInput.files;
+      if (!files || files.length === 0) return;
+      const mergedPets: ImportedCsPet[] = [];
+      const seenIds = new Set<string>();
+      let owner: string | null = null;
+      for (const file of Array.from(files)) {
+        const text = await file.text();
+        const parsed = parseCsPetsFromTextOrHtml(text);
+        if (parsed.owner && !owner) owner = parsed.owner;
+        for (const pet of parsed.pets) {
+          if (seenIds.has(pet.id)) continue;
+          seenIds.add(pet.id);
+          mergedPets.push(pet);
+        }
+      }
+      this.elLibCsHtmlInput.value = "";
+      if (mergedPets.length === 0) {
+        this.setCsCollectionStatus("No Chicken Smoothie pets found in those HTML file(s).", true);
+        return;
+      }
+      this.stageCsCollectionPayload({ owner, pets: mergedPets });
     });
     document.getElementById("btn-lib-cs-sel-smart")?.addEventListener("click", () => {
-      this.csCollectionSelectedGroupIds.clear();
-      for (const g of this.csCollectionGroups) {
-        if (g.count > 0 && g.count <= 200) this.csCollectionSelectedGroupIds.add(g.id);
+      this.csSelectedGroupNames.clear();
+      for (const g of this.csStagedGroups) {
+        if (g.pets.length > 0 && g.pets.length <= 200) this.csSelectedGroupNames.add(g.name);
       }
       this.renderCsCollectionGroups();
     });
     document.getElementById("btn-lib-cs-sel-all")?.addEventListener("click", () => {
-      this.csCollectionSelectedGroupIds.clear();
-      for (const g of this.csCollectionGroups) {
-        if (g.count > 0) this.csCollectionSelectedGroupIds.add(g.id);
+      this.csSelectedGroupNames.clear();
+      for (const g of this.csStagedGroups) {
+        if (g.pets.length > 0) this.csSelectedGroupNames.add(g.name);
       }
       this.renderCsCollectionGroups();
     });
     document.getElementById("btn-lib-cs-sel-none")?.addEventListener("click", () => {
-      this.csCollectionSelectedGroupIds.clear();
+      this.csSelectedGroupNames.clear();
       this.renderCsCollectionGroups();
     });
     this.elLibCsImportBtn.addEventListener("click", () => {
@@ -993,6 +1038,19 @@ class PiyosukeApp {
   }
 
   private async handleInboundHandoff(): Promise<void> {
+    const csPetsPayload = decodeCsPetsHandoff(window.location.hash);
+    if (csPetsPayload) {
+      window.history.replaceState(null, "", window.location.pathname);
+      this.setMode("library");
+      this.elLibCsPanel.classList.remove("hidden");
+      this.elLibBatchUrlPanel.classList.add("hidden");
+      this.stageCsCollectionPayload(csPetsPayload);
+      this.showToast(
+        `Received ${csPetsPayload.pets.length} Chicken Smoothie pet${csPetsPayload.pets.length === 1 ? "" : "s"} — ready to import`,
+      );
+      return;
+    }
+
     const handoff = parseInboundHandoff(window.location.search, window.location.hash);
     if (!handoff) return;
 
@@ -2477,30 +2535,57 @@ class PiyosukeApp {
     this.elLibCsStatus.classList.toggle("error", isError);
   }
 
+  private stageCsCollectionPayload(payload: CsCollectionPayload): void {
+    this.csStagedOwner = payload.owner;
+    const byGroup = new Map<string, ImportedCsPet[]>();
+    for (const pet of payload.pets) {
+      const gName = pet.groupName || "Imported CS Pets";
+      const list = byGroup.get(gName);
+      if (list) list.push(pet);
+      else byGroup.set(gName, [pet]);
+    }
+    this.csStagedGroups = Array.from(byGroup.entries()).map(([name, pets]) => ({ name, pets }));
+    this.csSelectedGroupNames.clear();
+    for (const g of this.csStagedGroups) {
+      if (g.pets.length <= 200) this.csSelectedGroupNames.add(g.name);
+    }
+    if (this.csSelectedGroupNames.size === 0 && this.csStagedGroups.length > 0) {
+      this.csSelectedGroupNames.add(this.csStagedGroups[0]!.name);
+    }
+
+    this.renderCsCollectionGroups();
+    this.elLibCsGroupsWrap.classList.remove("hidden");
+
+    const uniqueArt = new Set(payload.pets.map((p) => p.artKey || p.id)).size;
+    const dupeCount = payload.pets.length - uniqueArt;
+    this.setCsCollectionStatus(
+      dupeCount > 0
+        ? `Ready: ${payload.pets.length} pets scanned (${uniqueArt} unique designs, ${dupeCount} identical art will be skipped). Click Import Selected Pets.`
+        : `Ready: ${payload.pets.length} pet${payload.pets.length === 1 ? "" : "s"} scanned. Click Import Selected Pets.`,
+    );
+  }
+
   private renderCsCollectionGroups(): void {
-    const nonEmpty = this.csCollectionGroups.filter((g) => g.count > 0);
-    const totalPets = nonEmpty.reduce((acc, g) => acc + g.count, 0);
-    const selectedPets = nonEmpty
-      .filter((g) => this.csCollectionSelectedGroupIds.has(g.id))
-      .reduce((acc, g) => acc + g.count, 0);
-    const ownerLabel = this.csCollectionUsername
-      ? `${this.csCollectionUsername}'s Pets`
-      : `User #${this.csCollectionUserId}`;
-    this.elLibCsOwnerSummary.textContent = `${ownerLabel} · ${nonEmpty.length} groups (${totalPets.toLocaleString()} pets) · ${selectedPets.toLocaleString()} selected`;
+    const totalPets = this.csStagedGroups.reduce((acc, g) => acc + g.pets.length, 0);
+    const selectedPets = this.csStagedGroups
+      .filter((g) => this.csSelectedGroupNames.has(g.name))
+      .reduce((acc, g) => acc + g.pets.length, 0);
+    const ownerLabel = this.csStagedOwner ? `${this.csStagedOwner}'s Pets` : "Chicken Smoothie Pets";
+    this.elLibCsOwnerSummary.textContent = `${ownerLabel} · ${this.csStagedGroups.length} group${this.csStagedGroups.length === 1 ? "" : "s"} (${totalPets.toLocaleString()} pets) · ${selectedPets.toLocaleString()} selected`;
 
     this.elLibCsGroupsList.replaceChildren();
-    for (const group of nonEmpty) {
+    for (const group of this.csStagedGroups) {
       const label = document.createElement("label");
       label.className = "collection-group-item";
-      label.title = `${group.name} (${group.count.toLocaleString()} pets)`;
+      label.title = `${group.name} (${group.pets.length.toLocaleString()} pets)`;
 
       const cb = document.createElement("input");
       cb.type = "checkbox";
-      cb.checked = this.csCollectionSelectedGroupIds.has(group.id);
+      cb.checked = this.csSelectedGroupNames.has(group.name);
       cb.disabled = this.csCollectionRunning;
       cb.addEventListener("change", () => {
-        if (cb.checked) this.csCollectionSelectedGroupIds.add(group.id);
-        else this.csCollectionSelectedGroupIds.delete(group.id);
+        if (cb.checked) this.csSelectedGroupNames.add(group.name);
+        else this.csSelectedGroupNames.delete(group.name);
         this.updateCsCollectionSelectedSummary();
       });
 
@@ -2509,126 +2594,37 @@ class PiyosukeApp {
       nameSpan.textContent = group.name;
 
       const countSpan = document.createElement("span");
-      countSpan.className = group.count > 200 ? "collection-group-count large" : "collection-group-count";
-      countSpan.textContent = `${group.count.toLocaleString()}`;
+      countSpan.className = group.pets.length > 200 ? "collection-group-count large" : "collection-group-count";
+      countSpan.textContent = `${group.pets.length.toLocaleString()}`;
 
       label.append(cb, nameSpan, countSpan);
       this.elLibCsGroupsList.appendChild(label);
     }
 
-    this.elLibCsImportBtn.disabled = this.csCollectionRunning || this.csCollectionSelectedGroupIds.size === 0;
+    this.elLibCsImportBtn.disabled = this.csCollectionRunning || this.csSelectedGroupNames.size === 0;
   }
 
   private updateCsCollectionSelectedSummary(): void {
-    const nonEmpty = this.csCollectionGroups.filter((g) => g.count > 0);
-    const totalPets = nonEmpty.reduce((acc, g) => acc + g.count, 0);
-    const selectedPets = nonEmpty
-      .filter((g) => this.csCollectionSelectedGroupIds.has(g.id))
-      .reduce((acc, g) => acc + g.count, 0);
-    const ownerLabel = this.csCollectionUsername
-      ? `${this.csCollectionUsername}'s Pets`
-      : `User #${this.csCollectionUserId}`;
-    this.elLibCsOwnerSummary.textContent = `${ownerLabel} · ${nonEmpty.length} groups (${totalPets.toLocaleString()} pets) · ${selectedPets.toLocaleString()} selected`;
-    this.elLibCsImportBtn.disabled = this.csCollectionRunning || this.csCollectionSelectedGroupIds.size === 0;
+    const totalPets = this.csStagedGroups.reduce((acc, g) => acc + g.pets.length, 0);
+    const selectedPets = this.csStagedGroups
+      .filter((g) => this.csSelectedGroupNames.has(g.name))
+      .reduce((acc, g) => acc + g.pets.length, 0);
+    const ownerLabel = this.csStagedOwner ? `${this.csStagedOwner}'s Pets` : "Chicken Smoothie Pets";
+    this.elLibCsOwnerSummary.textContent = `${ownerLabel} · ${this.csStagedGroups.length} group${this.csStagedGroups.length === 1 ? "" : "s"} (${totalPets.toLocaleString()} pets) · ${selectedPets.toLocaleString()} selected`;
+    this.elLibCsImportBtn.disabled = this.csCollectionRunning || this.csSelectedGroupNames.size === 0;
   }
 
-  private async fetchCsGroupPage(
-    userid: string,
-    groupid: string,
-    pageStart: number,
-  ): Promise<CsGroupPageResult> {
-    if (!this.relayUrl) {
-      throw new Error("Built-in relay is disabled. Re-enable it under Extract → Load CS URL → Relay… → Default.");
-    }
-    const url = buildCsGroupPageRelayUrl(this.relayUrl, {
-      userid,
-      groupid: groupid || undefined,
-      pageStart,
-      pageSize: 100,
-    });
-    if (!url) throw new Error("Invalid Chicken Smoothie collection query.");
-
-    const res = await fetch(url, { mode: "cors", credentials: "omit" });
-    if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const body = (await res.json()) as { error?: string };
-        if (body.error) detail = body.error;
-      } catch {
-        // non-JSON error
-      }
-      throw new Error(detail);
-    }
-    return (await res.json()) as CsGroupPageResult;
-  }
-
-  private async loadCsCollectionGroups(): Promise<void> {
+  private async runCsCollectionImport(): Promise<void> {
     if (this.csCollectionRunning) return;
-    const parsed = parseCsCollectionInput(this.elLibCsInput.value);
-    if (!parsed) {
+    if (!this.relayUrl) {
       this.setCsCollectionStatus(
-        "Enter a Chicken Smoothie User ID (e.g. 1840) or paste a Profile / “My pets” / Group URL.",
+        "Built-in image relay is disabled. Re-enable it under Extract → Load CS URL → Relay… → Default.",
         true,
       );
       return;
     }
 
-    this.elLibCsLoadBtn.disabled = true;
-    this.elLibCsGroupsWrap.classList.add("hidden");
-    this.setCsCollectionStatus(`Loading public pet groups for user #${parsed.userid}…`);
-
-    try {
-      const page = await this.fetchCsGroupPage(parsed.userid, parsed.groupid ?? "", 0);
-      if (page.notice && page.groups.length === 0 && page.pets.length === 0) {
-        this.setCsCollectionStatus(page.notice, true);
-        return;
-      }
-
-      this.csCollectionUserId = page.userid;
-      this.csCollectionUsername = page.username;
-      this.csCollectionFirstPageCache = page;
-      this.csCollectionGroups =
-        page.groups.length > 0
-          ? page.groups
-          : [{ id: page.groupId, name: page.groupName, count: page.pets.length }];
-
-      const nonEmpty = this.csCollectionGroups.filter((g) => g.count > 0);
-      this.csCollectionSelectedGroupIds.clear();
-      if (parsed.groupid !== undefined && nonEmpty.some((g) => g.id === parsed.groupid)) {
-        this.csCollectionSelectedGroupIds.add(parsed.groupid);
-      } else {
-        for (const g of nonEmpty) {
-          if (g.count <= 200) this.csCollectionSelectedGroupIds.add(g.id);
-        }
-        if (this.csCollectionSelectedGroupIds.size === 0 && nonEmpty.length > 0) {
-          const smallest = [...nonEmpty].sort((a, b) => a.count - b.count)[0]!;
-          this.csCollectionSelectedGroupIds.add(smallest.id);
-        }
-      }
-
-      if (nonEmpty.length === 0) {
-        this.setCsCollectionStatus("No public pets found in any group for this user.", true);
-        return;
-      }
-
-      this.renderCsCollectionGroups();
-      this.elLibCsGroupsWrap.classList.remove("hidden");
-      this.setCsCollectionStatus(
-        "Select which pet groups to import, then click Import Selected Groups. Identical pet art is deduplicated automatically.",
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load pet groups.";
-      this.setCsCollectionStatus(`Could not load CS collection: ${msg}`, true);
-    } finally {
-      this.elLibCsLoadBtn.disabled = false;
-    }
-  }
-
-  private async runCsCollectionImport(): Promise<void> {
-    if (this.csCollectionRunning || !this.relayUrl) return;
-    const selectedGroups = this.csCollectionGroups.filter(
-      (g) => g.count > 0 && this.csCollectionSelectedGroupIds.has(g.id),
-    );
+    const selectedGroups = this.csStagedGroups.filter((g) => this.csSelectedGroupNames.has(g.name));
     if (selectedGroups.length === 0) {
       this.setCsCollectionStatus("Select at least one pet group first.", true);
       return;
@@ -2653,12 +2649,11 @@ class PiyosukeApp {
 
     const totalTargetEstimate = Math.min(
       maxPets,
-      selectedGroups.reduce((acc, g) => acc + g.count, 0),
+      selectedGroups.reduce((acc, g) => acc + g.pets.length, 0),
     );
 
     this.csCollectionRunning = true;
     this.csCollectionAbort = false;
-    this.elLibCsLoadBtn.disabled = true;
     this.elLibCsImportBtn.disabled = true;
     this.elLibCsStopBtn.disabled = false;
     this.elLibCsStopBtn.classList.remove("hidden");
@@ -2685,89 +2680,61 @@ class PiyosukeApp {
     try {
       for (const group of selectedGroups) {
         if (this.csCollectionAbort || hitCap) break;
-        let pageStart: number | null = 0;
-        let safetyPages = 0;
-
-        while (pageStart !== null && !this.csCollectionAbort && !hitCap && safetyPages < 100) {
-          safetyPages++;
-          updateProgress(`Scanning ${group.name} (page ${safetyPages})`);
-
-          let page: CsGroupPageResult;
-          if (
-            pageStart === 0 &&
-            this.csCollectionFirstPageCache &&
-            this.csCollectionFirstPageCache.userid === this.csCollectionUserId &&
-            this.csCollectionFirstPageCache.groupId === group.id
-          ) {
-            page = this.csCollectionFirstPageCache;
-          } else {
-            try {
-              page = await this.fetchCsGroupPage(this.csCollectionUserId, group.id, pageStart);
-            } catch {
-              failed++;
-              break;
-            }
+        for (const pet of group.pets) {
+          if (this.csCollectionAbort) break;
+          if (imported >= maxPets) {
+            hitCap = true;
+            break;
+          }
+          if (skipExisting && existingPetIds.has(pet.id)) {
+            skippedExisting++;
+            continue;
+          }
+          if (dedupArt && pet.artKey && seenArtKeys.has(pet.artKey)) {
+            skippedDupes++;
+            continue;
           }
 
-          for (const pet of page.pets) {
-            if (this.csCollectionAbort) break;
-            if (imported >= maxPets) {
-              hitCap = true;
-              break;
-            }
-            if (skipExisting && existingPetIds.has(pet.id)) {
-              skippedExisting++;
-              continue;
-            }
-            if (dedupArt && pet.artKey && seenArtKeys.has(pet.artKey)) {
-              skippedDupes++;
-              continue;
-            }
+          const displayName = pet.name
+            ? pet.name
+            : pet.adopted
+              ? `CS Pet #${pet.id} (${pet.adopted})`
+              : `CS Pet #${pet.id}`;
+          updateProgress(`Importing ${displayName} (${group.name})`);
 
-            const displayName = pet.name
-              ? pet.name
-              : pet.adopted
-                ? `CS Pet #${pet.id} (${pet.adopted})`
-                : `CS Pet #${pet.id}`;
-            updateProgress(`Importing ${displayName} (${group.name})`);
-
-            const blob = await this.fetchCsPetBlob(pet.pngUrl, pet.fallbackUrl);
-            if (!blob) {
-              failed++;
-              continue;
-            }
-
-            const tags = ["Chicken Smoothie"];
-            if (tagWithGroup && group.name) tags.push(group.name);
-            const noteParts: string[] = [];
-            if (pet.adopted) noteParts.push(`Adopted ${pet.adopted}`);
-            if (this.csCollectionUsername) noteParts.push(`Owner: ${this.csCollectionUsername}`);
-
-            try {
-              await this.extractBlobToLibraryCharacter(blob, displayName, pet.pageUrl, {
-                tags,
-                notes: noteParts.join(" · "),
-                artKey: pet.artKey ?? undefined,
-              });
-              imported++;
-              existingPetIds.add(pet.id);
-              if (pet.artKey) seenArtKeys.add(pet.artKey);
-
-              if (imported % 5 === 0) {
-                this.library = await this.libraryDb.listCharacters();
-                this.renderAll();
-              }
-            } catch {
-              failed++;
-            }
+          const blob = await this.fetchCsPetBlob(pet.pngUrl, pet.fallbackUrl);
+          if (!blob) {
+            failed++;
+            continue;
           }
 
-          pageStart = page.nextPageStart;
+          const tags = ["Chicken Smoothie"];
+          if (tagWithGroup && group.name && group.name !== "Imported CS Pets") tags.push(group.name);
+          const noteParts: string[] = [];
+          if (pet.adopted) noteParts.push(`Adopted ${pet.adopted}`);
+          if (this.csStagedOwner) noteParts.push(`Owner: ${this.csStagedOwner}`);
+
+          try {
+            await this.extractBlobToLibraryCharacter(blob, displayName, pet.pageUrl, {
+              tags,
+              notes: noteParts.join(" · "),
+              artKey: pet.artKey ?? undefined,
+            });
+            imported++;
+            existingPetIds.add(pet.id);
+            if (pet.artKey) seenArtKeys.add(pet.artKey);
+
+            if (imported % 5 === 0) {
+              this.library = await this.libraryDb.listCharacters();
+              this.renderAll();
+            }
+          } catch {
+            failed++;
+          }
         }
       }
     } finally {
       this.csCollectionRunning = false;
-      this.elLibCsLoadBtn.disabled = false;
       this.elLibCsStopBtn.classList.add("hidden");
       this.elLibCsProgressFill.style.width = "100%";
       this.library = await this.libraryDb.listCharacters();

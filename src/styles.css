@@ -1610,6 +1610,35 @@ select {
   gap: 10px;
 }
 
+.collection-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.collection-source-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  flex: 1 1 280px;
+}
+
+.bookmarklet-link {
+  text-decoration: none;
+  cursor: grab;
+}
+
+.collection-manual-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .collection-groups-wrap {
   display: flex;
   flex-direction: column;

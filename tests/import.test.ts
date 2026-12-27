@@ -9,6 +9,12 @@ import {
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
 } from "../src/core/csUrl.ts";
+import {
+  buildCsCollectionBookmarklet,
+  decodeCsPetsHandoff,
+  encodeCsPetsHandoff,
+  parseCsPetsFromTextOrHtml,
+} from "../src/core/csCollection.ts";
 import { decodeHtmlEntities, parseCsCollectionHtml, type CsGroupPageResult } from "../worker/src/csCollection.ts";
 import {
   decodeBase64Image,
@@ -509,5 +515,54 @@ describe("Chicken Smoothie pet collection importer", () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  test("parseCsPetsFromTextOrHtml parses full viewgroup HTML and raw viewpet/pet links", () => {
+    const fromHtml = parseCsPetsFromTextOrHtml(SAMPLE_CS_VIEWGROUP_HTML);
+    expect(fromHtml.owner).toBe("NobleChinchi");
+    expect(fromHtml.pets).toHaveLength(2);
+    expect(fromHtml.pets[0]!.name).toBe("Kailash & Co");
+    expect(fromHtml.pets[0]!.groupName).toBe("***DREAM DESIGNS***");
+    expect(fromHtml.pets[0]!.pngUrl).toBe("https://www.chickensmoothie.com/pet/519238529&trans=1.jpg");
+
+    const fromLinks = parseCsPetsFromTextOrHtml(`
+      https://www.chickensmoothie.com/viewpet.php?id=519238529
+      [url=https://www.chickensmoothie.com/viewpet.php?id=519238528][img]https://www.chickensmoothie.com/pet/519238528.jpg[/img][/url]
+      https://www.chickensmoothie.com/viewpet.php?id=519238529
+      https://evil.example/viewpet.php?id=999
+    `);
+    expect(fromLinks.pets.map((p) => p.id)).toEqual(["519238529", "519238528"]);
+    expect(fromLinks.pets[0]!.pngUrl).toBe("https://www.chickensmoothie.com/pet/519238529&trans=1.jpg");
+  });
+
+  test("encodeCsPetsHandoff / decodeCsPetsHandoff round-trips Unicode names, groups, and artKeys", () => {
+    const input = parseCsPetsFromTextOrHtml(SAMPLE_CS_VIEWGROUP_HTML);
+    input.pets[0]!.name = "❤︎ Tux Noble ❤︎";
+    const encoded = encodeCsPetsHandoff(input);
+    const decoded = decodeCsPetsHandoff(`#pets=${encoded}`);
+    expect(decoded).not.toBeNull();
+    expect(decoded!.owner).toBe("NobleChinchi");
+    expect(decoded!.pets).toHaveLength(2);
+    expect(decoded!.pets[0]!.name).toBe("❤︎ Tux Noble ❤︎");
+    expect(decoded!.pets[0]!.groupName).toBe("***DREAM DESIGNS***");
+    expect(decoded!.pets[0]!.artKey).toBe("F99B15E080B0A20E0EF3CC7327547763");
+    expect(decoded!.pets[1]!.name).toBeNull();
+
+    // Reject malformed and unsupported-version payloads cleanly
+    expect(decodeCsPetsHandoff("")).toBeNull();
+    expect(decodeCsPetsHandoff("#pets=not-valid-base64!!!")).toBeNull();
+    expect(decodeCsPetsHandoff("#img=abc")).toBeNull();
+    const badVersion = btoa(JSON.stringify({ v: 2, p: [["519238529"]] }));
+    expect(decodeCsPetsHandoff(`#pets=${badVersion}`)).toBeNull();
+  });
+
+  test("buildCsCollectionBookmarklet produces valid syntactically parseable JavaScript URL", () => {
+    const url = buildCsCollectionBookmarklet("https://synchroncity.github.io/piyosuke/");
+    expect(url.startsWith("javascript:")).toBe(true);
+    expect(url).toContain("https://synchroncity.github.io/piyosuke/");
+    expect(url).toContain("#pets=");
+    // Parse JS body via Function constructor to verify zero syntax errors
+    const jsBody = url.slice("javascript:".length);
+    expect(() => new Function(jsBody)).not.toThrow();
   });
 });
