@@ -4,3 +4,7 @@ compatibility_date = "2026-12-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://synchroncity.github.io,http://localhost:*,http://127.0.0.1:*"
+
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "e0ffd75d54984e92b281115d965e6467"
