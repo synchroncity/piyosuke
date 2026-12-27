@@ -7,55 +7,12 @@ export interface CsTopicParams {
   f?: string;
 }
 
-export interface CsTopicResolveResult {
-  title: string;
-  artist: string | null;
-  oekakiId: string | null;
-  imageUrl: string;
-  fallbackImageUrl: string | null;
-  topicUrl: string;
-}
-
 export interface ParsedImageUrl {
   url: string;
   isCsHost: boolean;
   suggestedName: string;
   /** Present when the user pasted a CS forum thread (`Forum/viewtopic.php?t=...`). */
   topicParams?: CsTopicParams;
-}
-
-export interface ParsedCsCollectionInput {
-  userid: string;
-  groupid?: string;
-}
-
-export interface CsPetGroup {
-  id: string;
-  name: string;
-  count: number;
-}
-
-export interface CsCollectionPet {
-  id: string;
-  name: string | null;
-  adopted: string | null;
-  artKey: string | null;
-  pngUrl: string;
-  fallbackUrl: string | null;
-  pageUrl: string;
-}
-
-export interface CsGroupPageResult {
-  userid: string;
-  username: string | null;
-  groupId: string;
-  groupName: string;
-  groups: CsPetGroup[];
-  pageStart: number;
-  pageSize: number;
-  nextPageStart: number | null;
-  pets: CsCollectionPet[];
-  notice: string | null;
 }
 
 export const DEFAULT_RELAY_URL = "https://piyosuke-cs-relay.zrbw.workers.dev";
@@ -235,88 +192,4 @@ export function buildRelayFetchUrl(relayBase: string, targetUrl: string): string
   return `${base}/?url=${encodeURIComponent(parsedTarget.url)}`;
 }
 
-/**
- * Parses a Chicken Smoothie User ID or profile / pet-group / wishlist URL into `{ userid, groupid? }`.
- * Accepts:
- * - Bare numeric user ID: `1840`
- * - `viewgroup.php?userid=1840` or `viewgroup.php?groupid=6459341&userid=1840`
- * - `memberlist.php?mode=viewprofile&u=1840`
- * - `/items/collection/1840` or `/archive/wishlist/1840`
- */
-export function parseCsCollectionInput(raw: string): ParsedCsCollectionInput | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
 
-  // Bare numeric user ID
-  if (/^\d{1,12}$/.test(trimmed)) {
-    return { userid: trimmed };
-  }
-
-  // Extract URL from BBCode [url=...] if pasted that way
-  const bbUrlMatch = trimmed.match(/\[url=([^\]]+)\]/i);
-  const candidate = bbUrlMatch?.[1] ? bbUrlMatch[1].trim() : trimmed;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(candidate);
-  } catch {
-    return null;
-  }
-
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  if (!isAllowedCsHost(parsed.hostname)) return null;
-
-  const qUser = parsed.searchParams.get("userid") ?? parsed.searchParams.get("u");
-  const qGroup = parsed.searchParams.get("groupid");
-  if (qUser && /^\d{1,12}$/.test(qUser)) {
-    return qGroup && /^\d{1,12}$/.test(qGroup)
-      ? { userid: qUser, groupid: qGroup }
-      : { userid: qUser };
-  }
-
-  const pathMatch = parsed.pathname.match(/^\/(?:items\/collection|archive\/wishlist)\/(\d{1,12})(?:\/|$)/i);
-  if (pathMatch?.[1]) {
-    return { userid: pathMatch[1] };
-  }
-
-  return null;
-}
-
-/**
- * Builds the Worker URL to fetch a parsed JSON page of a public Chicken Smoothie pet group.
- */
-/**
- * Builds the Worker URL to resolve a Chicken Smoothie forum topic (`viewtopic.php?t=...`)
- * into its Oekaki character drawing URL and title.
- */
-export function buildCsTopicRelayUrl(
-  relayBase: string,
-  params: CsTopicParams,
-): string | null {
-  const normalizedBase = normalizeRelayUrl(relayBase);
-  if (!normalizedBase) return null;
-  if (!/^\d{1,12}$/.test(params.t)) return null;
-  const u = new URL(`${normalizedBase}/cs/topic`);
-  u.searchParams.set("t", params.t);
-  if (params.f && /^\d{1,12}$/.test(params.f)) {
-    u.searchParams.set("f", params.f);
-  }
-  return u.toString();
-}
-
-export function buildCsGroupPageRelayUrl(
-  relayBase: string,
-  params: { userid: string; groupid?: string; pageStart?: number; pageSize?: number },
-): string | null {
-  const base = normalizeRelayUrl(relayBase);
-  if (!base) return null;
-  if (!/^\d{1,12}$/.test(params.userid)) return null;
-  if (params.groupid && !/^\d{1,12}$/.test(params.groupid)) return null;
-
-  const url = new URL(`${base}/cs/group-page`);
-  url.searchParams.set("userid", params.userid);
-  if (params.groupid) url.searchParams.set("groupid", params.groupid);
-  if (params.pageStart && params.pageStart > 0) url.searchParams.set("pageStart", String(params.pageStart));
-  if (params.pageSize) url.searchParams.set("pageSize", String(Math.max(1, Math.min(100, params.pageSize))));
-  return url.toString();
-}

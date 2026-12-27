@@ -1,23 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_RELAY_URL,
-  buildCsGroupPageRelayUrl,
-  buildCsTopicRelayUrl,
   buildRelayFetchUrl,
   isAllowedCsHost,
   normalizeRelayUrl,
-  parseCsCollectionInput,
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
 } from "../src/core/csUrl.ts";
-import { parseCsTopicHtml } from "../worker/src/csTopic.ts";
 import {
   buildCsCollectionBookmarklet,
   decodeCsPetsHandoff,
+  decodeHtmlEntities,
   encodeCsPetsHandoff,
   parseCsPetsFromTextOrHtml,
 } from "../src/core/csCollection.ts";
-import { decodeHtmlEntities, parseCsCollectionHtml, type CsGroupPageResult } from "../worker/src/csCollection.ts";
 import {
   decodeBase64Image,
   detectImageMimeFromBytes,
@@ -362,161 +358,8 @@ const SAMPLE_CS_VIEWGROUP_HTML = `<!doctype html>
 </html>`;
 
 describe("Chicken Smoothie pet collection importer", () => {
-  test("parseCsCollectionInput accepts User IDs, viewgroup URLs, profile URLs, and wishlist URLs", () => {
-    expect(parseCsCollectionInput("1840")).toEqual({ userid: "1840" });
-    expect(
-      parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=1840"),
-    ).toEqual({ userid: "1840" });
-    expect(
-      parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?groupid=6459341&userid=1840"),
-    ).toEqual({ userid: "1840", groupid: "6459341" });
-    expect(
-      parseCsCollectionInput("https://www.chickensmoothie.com/Forum/memberlist.php?mode=viewprofile&u=1840"),
-    ).toEqual({ userid: "1840" });
-    expect(
-      parseCsCollectionInput("https://www.chickensmoothie.com/items/collection/1840"),
-    ).toEqual({ userid: "1840" });
-    expect(
-      parseCsCollectionInput("https://www.chickensmoothie.com/archive/wishlist/1840/"),
-    ).toEqual({ userid: "1840" });
-    expect(
-      parseCsCollectionInput("[url=https://www.chickensmoothie.com/accounts/viewgroup.php?userid=42]My Pets[/url]"),
-    ).toEqual({ userid: "42" });
-
-    // Reject invalid / non-CS inputs
-    expect(parseCsCollectionInput("")).toBeNull();
-    expect(parseCsCollectionInput("not-a-user")).toBeNull();
-    expect(parseCsCollectionInput("https://evil.example/accounts/viewgroup.php?userid=1840")).toBeNull();
-    expect(parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=abc")).toBeNull();
-  });
-
-  test("buildCsGroupPageRelayUrl builds validated /cs/group-page URLs and clamps pageSize", () => {
-    expect(
-      buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840", groupid: "6459341", pageStart: 100, pageSize: 500 }),
-    ).toBe(`${DEFAULT_RELAY_URL}/cs/group-page?userid=1840&groupid=6459341&pageStart=100&pageSize=100`);
-
-    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840" })).toBe(
-      `${DEFAULT_RELAY_URL}/cs/group-page?userid=1840`,
-    );
-
-    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "bad" })).toBeNull();
-    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840", groupid: "bad" })).toBeNull();
-    expect(buildCsGroupPageRelayUrl("http://evil.example", { userid: "1840" })).toBeNull();
-  });
-
-  test("decodeHtmlEntities and parseCsCollectionHtml extract groups, named/unnamed pets, artKeys, and pagination", () => {
+  test("decodeHtmlEntities decodes named, decimal, and hex entities safely", () => {
     expect(decodeHtmlEntities("A &amp; B &lt;3&#39;s &#x2605;")).toBe("A & B <3's ★");
-
-    const parsed = parseCsCollectionHtml(SAMPLE_CS_VIEWGROUP_HTML, "1840", "6459341", 0);
-    expect(parsed.username).toBe("NobleChinchi");
-    expect(parsed.groupName).toBe("***DREAM DESIGNS***");
-    expect(parsed.groups).toEqual([
-      { id: "", name: "Pets without a group", count: 144 },
-      { id: "8314882", name: "**** My Love & I ****", count: 16 },
-      { id: "6459341", name: "***DREAM DESIGNS***", count: 74 },
-      { id: "6456142", name: "1 - Common/UnCommon", count: 15046 },
-      { id: "6585456", name: "*-------*", count: 0 },
-    ]);
-    expect(parsed.nextPageStart).toBe(20);
-    expect(parsed.notice).toBeNull();
-    expect(parsed.pets).toHaveLength(2);
-    expect(parsed.pets[0]).toEqual({
-      id: "519238529",
-      name: "Kailash & Co",
-      adopted: "2026-06-30",
-      artKey: "F99B15E080B0A20E0EF3CC7327547763",
-      pngUrl: "https://www.chickensmoothie.com/pet/519238529&trans=1.jpg",
-      fallbackUrl: "https://static.chickensmoothie.com/pic.php?k=f99b15e080b0a20e0ef3cc7327547763&bg=e6ebf2",
-      pageUrl: "https://www.chickensmoothie.com/viewpet.php?id=519238529",
-    });
-    // Second pet shares identical artKey (case-normalized) and has no custom name
-    expect(parsed.pets[1]!.name).toBeNull();
-    expect(parsed.pets[1]!.artKey).toBe(parsed.pets[0]!.artKey);
-
-    // Empty / Information page reports notice cleanly
-    const emptyParsed = parseCsCollectionHtml(
-      `<html><body><h2>Information</h2><p>You dont have any pets yet.</p></body></html>`,
-      "1",
-      "",
-      0,
-    );
-    expect(emptyParsed.groups).toEqual([]);
-    expect(emptyParsed.pets).toEqual([]);
-    expect(emptyParsed.notice).toContain("You dont have any pets yet");
-  });
-
-  test("worker /cs/group-page enforces origin, validates IDs, blocks private redirects, and returns parsed JSON", async () => {
-    const origFetch = globalThis.fetch;
-    try {
-      // Disallowed origin -> 403
-      const rBadOrigin = await worker.fetch(
-        new Request("https://relay.workers.dev/cs/group-page?userid=1840", {
-          headers: { Origin: "https://evil.example" },
-        }),
-        {},
-      );
-      expect(rBadOrigin.status).toBe(403);
-
-      // Invalid userid -> 400
-      const rBadUser = await worker.fetch(
-        new Request("https://relay.workers.dev/cs/group-page?userid=1840;drop", {
-          headers: { Origin: "https://synchroncity.github.io" },
-        }),
-        {},
-      );
-      expect(rBadUser.status).toBe(400);
-
-      // Invalid groupid -> 400
-      const rBadGroup = await worker.fetch(
-        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=abc", {
-          headers: { Origin: "https://synchroncity.github.io" },
-        }),
-        {},
-      );
-      expect(rBadGroup.status).toBe(400);
-
-      // Upstream redirect (private / login-required group) -> 403
-      globalThis.fetch = (async () =>
-        new Response(null, {
-          status: 302,
-          headers: { Location: "https://www.chickensmoothie.com/Forum/ucp.php?mode=login" },
-        })) as unknown as typeof fetch;
-
-      const rPrivate = await worker.fetch(
-        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=999", {
-          headers: { Origin: "https://synchroncity.github.io" },
-        }),
-        {},
-      );
-      expect(rPrivate.status).toBe(403);
-
-      // Valid public page -> 200 JSON with CORS headers and parsed pets
-      let fetchedUrl = "";
-      globalThis.fetch = (async (input: string | URL | Request) => {
-        fetchedUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-        return new Response(SAMPLE_CS_VIEWGROUP_HTML, {
-          status: 200,
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-        });
-      }) as unknown as typeof fetch;
-
-      const rOk = await worker.fetch(
-        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=6459341&pageSize=100", {
-          headers: { Origin: "https://synchroncity.github.io" },
-        }),
-        {},
-      );
-      expect(rOk.status).toBe(200);
-      expect(rOk.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
-      expect(fetchedUrl).toBe("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=1840&groupid=6459341&pageSize=100");
-      const json = (await rOk.json()) as CsGroupPageResult;
-      expect(json.username).toBe("NobleChinchi");
-      expect(json.groups).toHaveLength(5);
-      expect(json.pets).toHaveLength(2);
-      expect(json.nextPageStart).toBe(20);
-    } finally {
-      globalThis.fetch = origFetch;
-    }
   });
 
   test("parseCsPetsFromTextOrHtml parses full viewgroup HTML and raw viewpet/pet links", () => {
@@ -595,95 +438,5 @@ describe("CS Oekaki Forum Topic & Pet Page URL Support", () => {
     );
     expect(oekakiAuto?.url).toContain("format=png");
     expect(oekakiAuto?.url).not.toContain("format=auto");
-
-    expect(buildCsTopicRelayUrl(DEFAULT_RELAY_URL, { t: "5162036", f: "128" })).toBe(
-      `${DEFAULT_RELAY_URL}/cs/topic?t=5162036&f=128`,
-    );
-    expect(buildCsTopicRelayUrl(DEFAULT_RELAY_URL, { t: "5162036&evil=1" })).toBeNull();
-  });
-
-  test("parseCsTopicHtml extracts Oekaki drawing, title, artist, and lossless large+medium PNG URLs", () => {
-    const sampleHtml = `
-      <html>
-        <head><title>View topic - Lost &amp; Found - Chicken Smoothie</title></head>
-        <body>
-          <h3><a href="./viewtopic.php?f=128&amp;t=5162036">Lost &amp; Found by Error</a></h3>
-          <ul class="ok-topic-head-images">
-            <li class="ok-topic-head-image large">
-              <img src="/oekaki/image/image.php?id=4425043&amp;size=medium&amp;format=auto&amp;rev=1797748729"/>
-            </li>
-          </ul>
-        </body>
-      </html>
-    `;
-    const parsed = parseCsTopicHtml(sampleHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?f=128&t=5162036");
-    expect(parsed).not.toBeNull();
-    expect(parsed!.title).toBe("Lost & Found");
-    expect(parsed!.artist).toBe("Error");
-    expect(parsed!.oekakiId).toBe("4425043");
-    expect(parsed!.imageUrl).toBe(
-      "https://www.chickensmoothie.com/oekaki/image/image.php?id=4425043&size=large&format=png&rev=1797748729",
-    );
-    expect(parsed!.fallbackImageUrl).toBe(
-      "https://www.chickensmoothie.com/oekaki/image/image.php?id=4425043&size=medium&format=png&rev=1797748729",
-    );
-  });
-
-  test("parseCsTopicHtml falls back to embedded CS pet image and ignores external hosts", () => {
-    const petPostHtml = `
-      <html><head><title>View topic - My Wolf - Chicken Smoothie</title></head>
-      <body><div class="content">
-        <img src="https://evil.example/tracker.png"/>
-        <img src="https://www.chickensmoothie.com/pet/519238529.jpg"/>
-      </div></body></html>
-    `;
-    const parsed = parseCsTopicHtml(petPostHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?t=99");
-    expect(parsed?.title).toBe("My Wolf");
-    expect(parsed?.imageUrl).toBe("https://www.chickensmoothie.com/pet/519238529&trans=1.jpg");
-
-    const externalSpoofHtml = `<html><body><div class="content"><img src="https://evil.example/pet/519238529.jpg"/><img src="https://evil.example/oekaki/image/image.php?id=4425043"/></div></body></html>`;
-    expect(parseCsTopicHtml(externalSpoofHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?t=99")).toBeNull();
-  });
-
-  test("Worker /cs/topic rejects invalid IDs and disallowed origins, and resolves mocked Oekaki HTML", async () => {
-    const badIdRes = await worker.fetch(
-      new Request("https://relay.example/cs/topic?t=abc", {
-        headers: { Origin: "https://synchroncity.github.io" },
-      }),
-      {},
-    );
-    expect(badIdRes.status).toBe(400);
-
-    const badOriginRes = await worker.fetch(
-      new Request("https://relay.example/cs/topic?t=5162036", {
-        headers: { Origin: "https://evil.example" },
-      }),
-      {},
-    );
-    expect(badOriginRes.status).toBe(403);
-
-    const origFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response(
-        `<title>View topic - Luna Ref - Chicken Smoothie</title>
-         <ul class="ok-topic-head-images"><li class="ok-topic-head-image"><img src="/oekaki/image/image.php?id=777&amp;size=medium&amp;format=auto"/></li></ul>`,
-        { status: 200, headers: { "Content-Type": "text/html" } },
-      )) as unknown as typeof fetch;
-    try {
-      const okRes = await worker.fetch(
-        new Request("https://relay.example/cs/topic?t=5162036&f=128", {
-          headers: { Origin: "https://synchroncity.github.io" },
-        }),
-        {},
-      );
-      expect(okRes.status).toBe(200);
-      expect(okRes.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
-      const body = (await okRes.json()) as { title: string; imageUrl: string; oekakiId: string };
-      expect(body.title).toBe("Luna Ref");
-      expect(body.oekakiId).toBe("777");
-      expect(body.imageUrl).toContain("size=large&format=png");
-    } finally {
-      globalThis.fetch = origFetch;
-    }
   });
 });

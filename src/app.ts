@@ -19,12 +19,10 @@ import {
 } from "./core/csCollection.ts";
 import {
   DEFAULT_RELAY_URL,
-  buildCsTopicRelayUrl,
   buildRelayFetchUrl,
   normalizeRelayUrl,
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
-  type CsTopicResolveResult,
 } from "./core/csUrl.ts";
 import { generateDemoCharacter } from "./core/demo.ts";
 import {
@@ -1233,62 +1231,21 @@ class PiyosukeApp {
       return;
     }
 
+    if (parsed.topicParams) {
+      this.setUrlStatus(
+        "Forum threads can't be opened by link alone—click your “Send Pets to Piyosuke” bookmark while on the thread, or right-click the drawing → Copy Image Address and paste it here!",
+        true,
+      );
+      return;
+    }
+
     this.elUrlFetchBtn.disabled = true;
     this.elUrlFetchBtn.textContent = "Loading…";
 
-    let targetImageUrl = parsed.url;
-    let fallbackImageUrl: string | null = null;
-    let resolvedName = preferredName?.trim() || parsed.suggestedName;
+    const targetImageUrl = parsed.url;
+    const resolvedName = preferredName?.trim() || parsed.suggestedName;
 
     try {
-      // If user pasted a CS forum thread (Reference Sheet / Adoptables / Editable Oekaki), resolve its drawing first
-      if (parsed.topicParams) {
-        if (!this.relayUrl) {
-          this.elRelayConfigRow.classList.remove("hidden");
-          this.setUrlStatus(
-            "Thread links need the built-in CS helper enabled. Click Settings → Default, or use the CS bookmark!",
-            true,
-          );
-          return;
-        }
-        const topicRelay = buildCsTopicRelayUrl(this.relayUrl, parsed.topicParams);
-        if (!topicRelay) {
-          this.setUrlStatus("Your custom link helper address looks invalid. Click Settings → Default.", true);
-          return;
-        }
-        this.setUrlStatus("Finding the character drawing on that Chicken Smoothie thread…");
-        let topicRes: Response;
-        try {
-          topicRes = await fetch(topicRelay, { mode: "cors", credentials: "omit" });
-        } catch {
-          this.setUrlStatus(
-            "Couldn't reach that CS thread right now. Click the Piyosuke bookmark on the thread, or copy the image & Paste!",
-            true,
-          );
-          return;
-        }
-        if (!topicRes.ok) {
-          let errMsg = `HTTP ${topicRes.status}`;
-          try {
-            const errJson = (await topicRes.json()) as { error?: string };
-            if (errJson?.error) errMsg = errJson.error;
-          } catch {
-            // Non-JSON body
-          }
-          this.setUrlStatus(
-            `Couldn't open that thread (${errMsg}). If it's private, click the Piyosuke bookmark while viewing it, or copy the image & Paste!`,
-            true,
-          );
-          return;
-        }
-        const topicData = (await topicRes.json()) as CsTopicResolveResult;
-        targetImageUrl = topicData.imageUrl;
-        fallbackImageUrl = topicData.fallbackImageUrl;
-        if (!preferredName?.trim() && topicData.title) {
-          resolvedName = topicData.title;
-        }
-      }
-
       const useRelay = Boolean(this.relayUrl && parsed.isCsHost);
       const primaryFetchUrl = useRelay
         ? buildRelayFetchUrl(this.relayUrl!, targetImageUrl)
@@ -1300,27 +1257,13 @@ class PiyosukeApp {
 
       this.setUrlStatus("Loading picture from Chicken Smoothie…");
 
-      const tryFetch = async (urlToFetch: string): Promise<Response | null> => {
-        try {
-          return await fetch(urlToFetch, { mode: "cors", credentials: "omit" });
-        } catch {
-          return null;
-        }
-      };
-
-      let res = await tryFetch(primaryFetchUrl);
-      if ((!res || !res.ok) && fallbackImageUrl) {
-        const fbFetchUrl = useRelay
-          ? buildRelayFetchUrl(this.relayUrl!, fallbackImageUrl)
-          : fallbackImageUrl;
-        if (fbFetchUrl) {
-          const fbRes = await tryFetch(fbFetchUrl);
-          if (fbRes && fbRes.ok) {
-            res = fbRes;
-            targetImageUrl = fallbackImageUrl;
-          }
-        }
+      let res: Response | null;
+      try {
+        res = await fetch(primaryFetchUrl, { mode: "cors", credentials: "omit" });
+      } catch {
+        res = null;
       }
+
 
       if (!res) {
         if (parsed.isCsHost && !this.relayUrl) {
