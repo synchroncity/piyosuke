@@ -1397,9 +1397,9 @@ class PiyosukeApp {
     await this.loadImageFile(blob, target, handoff.name ?? "shared-artwork");
   }
 
-  private async loadImageFile(file: Blob, target: "ref" | "wip", fallbackName?: string): Promise<void> {
+  private async decodeBlobToLoadedImage(blob: Blob, name: string): Promise<LoadedImage> {
+    const bitmap = await createImageBitmap(blob);
     try {
-      const bitmap = await createImageBitmap(file);
       const displayDims = computeDisplayDimensions(bitmap.width, bitmap.height);
       const fullW = displayDims.width;
       const fullH = displayDims.height;
@@ -1431,11 +1431,8 @@ class PiyosukeApp {
         subCtx.drawImage(bitmap, 0, 0, analysisWidth, analysisHeight);
         analysisRgba = subCtx.getImageData(0, 0, analysisWidth, analysisHeight).data;
       }
-      bitmap.close();
 
-      const rawName = file instanceof File ? file.name : fallbackName ?? "pasted-artwork";
-      const name = rawName.replace(/\.[^.]+$/, "") || "artwork";
-      const loaded: LoadedImage = {
+      return {
         name,
         width: fullW,
         height: fullH,
@@ -1444,6 +1441,16 @@ class PiyosukeApp {
         analysisHeight,
         analysisRgba,
       };
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  private async loadImageFile(file: Blob, target: "ref" | "wip", fallbackName?: string): Promise<void> {
+    try {
+      const rawName = file instanceof File ? file.name : fallbackName ?? "pasted-artwork";
+      const name = rawName.replace(/\.[^.]+$/, "") || "artwork";
+      const loaded = await this.decodeBlobToLoadedImage(file, name);
 
       if (target === "ref") {
         this.refImage = loaded;
@@ -1456,13 +1463,13 @@ class PiyosukeApp {
         this.runExtraction();
         if (this.wipImage) this.runComparison();
         if (this.mode === "companion") this.syncCompanionRefView();
-        this.showToast(`Loaded ${name} (${fullW}×${fullH})`);
+        this.showToast(`Loaded ${name} (${loaded.width}×${loaded.height})`);
       } else {
         this.wipImage = loaded;
         this.wipRoiDisplay = null;
         this.peekRefInCompare = false;
         this.runComparison();
-        this.showToast(`Loaded drawing ${name} (${fullW}×${fullH})`);
+        this.showToast(`Loaded drawing ${name} (${loaded.width}×${loaded.height})`);
       }
       this.syncCanvasImage();
       this.renderAll();
@@ -2700,46 +2707,16 @@ class PiyosukeApp {
     }
     if (storedBlob && this.activeCharacterId === loadId) {
       try {
-        const bitmap = await createImageBitmap(storedBlob);
-        const fullW = Math.max(1, bitmap.width);
-        const fullH = Math.max(1, bitmap.height);
-        const fullCanvas = document.createElement("canvas");
-        fullCanvas.width = fullW;
-        fullCanvas.height = fullH;
-        const fullCtx = fullCanvas.getContext("2d", { colorSpace: "srgb" })!;
-        fullCtx.drawImage(bitmap, 0, 0, fullW, fullH);
-        const fullRgba = fullCtx.getImageData(0, 0, fullW, fullH).data;
-
-        let analysisWidth = fullW;
-        let analysisHeight = fullH;
-        let analysisRgba = fullRgba;
-        const scale = Math.min(1, MAX_ANALYSIS_DIM / Math.max(fullW, fullH));
-        if (scale < 1) {
-          analysisWidth = Math.max(1, Math.round(fullW * scale));
-          analysisHeight = Math.max(1, Math.round(fullH * scale));
-          const subCanvas = document.createElement("canvas");
-          subCanvas.width = analysisWidth;
-          subCanvas.height = analysisHeight;
-          const subCtx = subCanvas.getContext("2d", { colorSpace: "srgb" })!;
-          subCtx.imageSmoothingEnabled = false;
-          subCtx.drawImage(bitmap, 0, 0, analysisWidth, analysisHeight);
-          analysisRgba = subCtx.getImageData(0, 0, analysisWidth, analysisHeight).data;
-        }
-        bitmap.close();
+        const loaded = await this.decodeBlobToLoadedImage(storedBlob, char.name);
         if (this.activeCharacterId !== loadId) return;
-        this.refImage = {
-          name: char.name,
-          width: fullW,
-          height: fullH,
-          rgba: fullRgba,
-          analysisWidth,
-          analysisHeight,
-          analysisRgba,
-        };
+        this.refImage = loaded;
         // Rebuild pixelOwner for interactive highlight masks without overwriting saved curated swatches/gradients
-        this.extraction = extractPaletteAndGradients(analysisRgba, analysisWidth, analysisHeight, {
-          mergeTolerance: this.mergeTolerance,
-        });
+        this.extraction = extractPaletteAndGradients(
+          loaded.analysisRgba,
+          loaded.analysisWidth,
+          loaded.analysisHeight,
+          { mergeTolerance: this.mergeTolerance },
+        );
         if (this.mode === "extract" || this.mode === "compare") {
           this.syncCanvasImage();
         }
