@@ -1,4 +1,5 @@
 import { parseCsCollectionHtml } from "./csCollection";
+import { parseCsTopicHtml } from "./csTopic";
 import {
   WORKER_MAX_IMAGE_BYTES,
   WORKER_MAX_REDIRECTS,
@@ -129,6 +130,66 @@ export default {
       headers.set("Cache-Control", "public, max-age=120");
       headers.set("X-Content-Type-Options", "nosniff");
       return new Response(JSON.stringify(parsed), { status: 200, headers });
+    }
+
+    // Public Chicken Smoothie Oekaki / Reference Sheet forum topic resolver
+    if (reqUrl.pathname === "/cs/topic") {
+      if (request.method !== "GET") {
+        return jsonError(405, "Method not allowed", allowedOrigin);
+      }
+      const topicId = (reqUrl.searchParams.get("t") ?? "").trim();
+      const forumId = (reqUrl.searchParams.get("f") ?? "").trim();
+      if (!/^\d{1,12}$/.test(topicId)) {
+        return jsonError(400, "Invalid Chicken Smoothie topic id", allowedOrigin);
+      }
+      if (forumId !== "" && !/^\d{1,12}$/.test(forumId)) {
+        return jsonError(400, "Invalid Chicken Smoothie forum id", allowedOrigin);
+      }
+
+      const topicUrl = new URL("https://www.chickensmoothie.com/Forum/viewtopic.php");
+      if (forumId !== "") topicUrl.searchParams.set("f", forumId);
+      topicUrl.searchParams.set("t", topicId);
+
+      let htmlRes: Response;
+      try {
+        htmlRes = await fetch(topicUrl.toString(), {
+          method: "GET",
+          redirect: "manual",
+          headers: {
+            Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+            "User-Agent": "PiyosukeRelay/1.0 (+https://synchroncity.github.io/piyosuke/)",
+          },
+        });
+      } catch {
+        return jsonError(502, "Failed to reach Chicken Smoothie", allowedOrigin);
+      }
+
+      if (htmlRes.status >= 300 && htmlRes.status < 400) {
+        return jsonError(403, "That Chicken Smoothie thread requires login or is private", allowedOrigin);
+      }
+      if (!htmlRes.ok) {
+        return jsonError(
+          htmlRes.status === 404 ? 404 : 502,
+          `Chicken Smoothie returned HTTP ${htmlRes.status}`,
+          allowedOrigin,
+        );
+      }
+
+      const html = await htmlRes.text();
+      const resolved = parseCsTopicHtml(html, topicUrl.toString());
+      if (!resolved) {
+        return jsonError(
+          422,
+          "No Oekaki drawing or Chicken Smoothie pet image found on that thread",
+          allowedOrigin,
+        );
+      }
+
+      const headers = corsHeaders(allowedOrigin);
+      headers.set("Content-Type", "application/json; charset=utf-8");
+      headers.set("Cache-Control", "public, max-age=300");
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(JSON.stringify(resolved), { status: 200, headers });
     }
 
     const initialCheck = validateTargetUrl(reqUrl.searchParams.get("url"));

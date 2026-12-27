@@ -19,10 +19,12 @@ import {
 } from "./core/csCollection.ts";
 import {
   DEFAULT_RELAY_URL,
+  buildCsTopicRelayUrl,
   buildRelayFetchUrl,
   normalizeRelayUrl,
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
+  type CsTopicResolveResult,
 } from "./core/csUrl.ts";
 import { generateDemoCharacter } from "./core/demo.ts";
 import {
@@ -131,6 +133,12 @@ class PiyosukeApp {
 
   private lastRemovedSwatch: { swatch: ExtractedSwatch; index: number } | null = null;
   private inspector!: CanvasInspector;
+  private companionInspector!: CanvasInspector;
+  private companionShowRef = true;
+  private companionZoom: "fit" | 1 | 2 = "fit";
+  private companionHighlightOwner: number | null = null;
+  private companionHighlightSwatchId: string | null = null;
+  private cropNudgeDismissed = false;
   private toastTimer: number | null = null;
 
   // Key DOM refs
@@ -265,10 +273,18 @@ class PiyosukeApp {
   private elSyncPanelNowBtn!: HTMLButtonElement;
   private elSyncStatusLine!: HTMLElement;
   private elCompanionSelect!: HTMLSelectElement;
+  private elCompanionRefToggleBtn!: HTMLButtonElement;
+  private elCompanionRefBox!: HTMLDivElement;
+  private elCompanionRefMeta!: HTMLDivElement;
+  private elCompanionClearHlBtn!: HTMLButtonElement;
+  private elCompanionRefViewport!: HTMLDivElement;
+  private elCompanionRefFallback!: HTMLDivElement;
+  private elCompanionRefThumb!: HTMLImageElement;
   private elCompanionAcoBtn!: HTMLButtonElement;
   private elCompanionCardBtn!: HTMLButtonElement;
   private elCompanionHashBtn!: HTMLButtonElement;
   private elCompanionBody!: HTMLDivElement;
+  private elCropNudgeBar!: HTMLDivElement;
   private elSwatchCount!: HTMLElement;
   private elPanelGradients!: HTMLElement;
   private elGradientCount!: HTMLElement;
@@ -291,6 +307,11 @@ class PiyosukeApp {
       onPixelHover: (sample) => this.handlePixelHover(sample),
       onPixelPick: (sample) => this.handlePixelPick(sample),
       onRoiChange: (roi) => this.handleRoiChange(roi),
+    });
+
+    this.companionInspector = new CanvasInspector(this.elCompanionRefViewport, {
+      onPixelHover: () => {},
+      onPixelPick: (sample) => this.handleCompanionRefPick(sample),
     });
     this.bindEvents();
     this.registerServiceWorker();
@@ -482,10 +503,18 @@ class PiyosukeApp {
     const appBaseUrl = `${window.location.origin}${window.location.pathname}`;
     this.elLibCsBookmarkletLink.setAttribute("href", buildCsCollectionBookmarklet(appBaseUrl));
     this.elCompanionSelect = $("companion-char-select");
+    this.elCompanionRefToggleBtn = $("btn-companion-ref-toggle");
+    this.elCompanionRefBox = $("companion-ref-box");
+    this.elCompanionRefMeta = $("companion-ref-meta");
+    this.elCompanionClearHlBtn = $("btn-companion-clear-hl");
+    this.elCompanionRefViewport = $("companion-ref-viewport");
+    this.elCompanionRefFallback = $("companion-ref-fallback");
+    this.elCompanionRefThumb = $("companion-ref-thumb");
     this.elCompanionAcoBtn = $("btn-companion-aco");
     this.elCompanionCardBtn = $("btn-companion-card");
     this.elCompanionHashBtn = $("btn-companion-hash");
     this.elCompanionBody = $("companion-body");
+    this.elCropNudgeBar = $("crop-nudge-bar");
     this.elSwatchCount = $("swatch-count");
     this.elPanelGradients = $("panel-gradients");
     this.elGradientCount = $("gradient-count");
@@ -771,6 +800,7 @@ class PiyosukeApp {
       btn.addEventListener("click", () => {
         this.backdrop = btn.dataset.backdrop as BackdropMode;
         this.inspector.setBackdrop(this.backdrop);
+        this.companionInspector.setBackdrop(this.backdrop);
         document.querySelectorAll("[data-backdrop]").forEach((b) => b.classList.toggle("btn-active", b === btn));
       });
     });
@@ -1052,12 +1082,50 @@ class PiyosukeApp {
       this.renderLibraryView();
     });
 
-    // Companion controls
+    // Smart ref-sheet palette-box crop nudge
+    document.getElementById("btn-crop-nudge")?.addEventListener("click", () => {
+      if (!this.refImage) return;
+      this.cropMode = true;
+      this.loupeMode = false;
+      this.inspector.setLoupeMode(false);
+      this.elLoupeBtn.classList.remove("btn-active");
+      this.inspector.setCropMode(true);
+      this.elCropRoiBtn.classList.add("btn-active");
+      this.syncCanvasImage();
+      this.showToast("Drag a box around the palette dots or character!");
+    });
+    document.getElementById("btn-crop-nudge-dismiss")?.addEventListener("click", () => {
+      this.cropNudgeDismissed = true;
+      this.elCropNudgeBar.classList.add("hidden");
+    });
+
+    // Companion controls (zoomable Character Reference + swatches)
     this.elCompanionSelect.addEventListener("change", () => {
       const id = this.elCompanionSelect.value;
       if (id === "__workspace__") return;
       const char = this.library.find((c) => c.id === id);
       if (char) void this.loadSavedCharacter(char, "companion");
+    });
+    this.elCompanionRefToggleBtn.addEventListener("click", () => {
+      this.companionShowRef = !this.companionShowRef;
+      this.syncCompanionRefView();
+    });
+    this.elCompanionClearHlBtn.addEventListener("click", () => {
+      this.companionHighlightOwner = null;
+      this.companionHighlightSwatchId = null;
+      this.companionInspector.clearOverlay();
+      this.elCompanionClearHlBtn.classList.add("hidden");
+      this.syncCompanionSwatchHighlight();
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-comp-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = btn.dataset.compZoom;
+        this.companionZoom = val === "fit" ? "fit" : (Number(val) as 1 | 2);
+        this.companionInspector.setZoom(this.companionZoom);
+        document.querySelectorAll<HTMLButtonElement>("[data-comp-zoom]").forEach((b) => {
+          b.classList.toggle("btn-active", b === btn);
+        });
+      });
     });
     this.elCompanionAcoBtn.addEventListener("click", () => this.downloadAco());
     this.elCompanionCardBtn.addEventListener("click", () => void this.downloadPaletteCardPng());
@@ -1113,6 +1181,9 @@ class PiyosukeApp {
     if (isStudio) {
       this.syncCanvasImage();
     }
+    if (mode === "companion") {
+      this.syncCompanionRefView();
+    }
     this.renderAll();
   }
 
@@ -1151,31 +1222,107 @@ class PiyosukeApp {
     }
   }
 
-  private async loadImageFromUrl(rawInput: string, target: "ref" | "wip"): Promise<void> {
+  private async loadImageFromUrl(
+    rawInput: string,
+    target: "ref" | "wip",
+    preferredName?: string,
+  ): Promise<void> {
     const parsed = parseImageInputUrl(rawInput);
     if (!parsed) {
-      this.setUrlStatus("Paste a valid Chicken Smoothie pet link, image address, or [img] BBCode.", true);
-      return;
-    }
-
-    const useRelay = Boolean(this.relayUrl && parsed.isCsHost);
-    const fetchUrl = useRelay
-      ? buildRelayFetchUrl(this.relayUrl!, parsed.url)
-      : parsed.url;
-    if (!fetchUrl) {
-      this.setUrlStatus("Your custom link helper address looks invalid. Click Settings → Default.", true);
+      this.setUrlStatus("Paste a valid CS Oekaki thread, pet link, image address, or [img] BBCode.", true);
       return;
     }
 
     this.elUrlFetchBtn.disabled = true;
     this.elUrlFetchBtn.textContent = "Loading…";
-    this.setUrlStatus("Loading picture from Chicken Smoothie…");
+
+    let targetImageUrl = parsed.url;
+    let fallbackImageUrl: string | null = null;
+    let resolvedName = preferredName?.trim() || parsed.suggestedName;
 
     try {
-      let res: Response;
-      try {
-        res = await fetch(fetchUrl, { mode: "cors", credentials: "omit" });
-      } catch {
+      // If user pasted a CS forum thread (Reference Sheet / Adoptables / Editable Oekaki), resolve its drawing first
+      if (parsed.topicParams) {
+        if (!this.relayUrl) {
+          this.elRelayConfigRow.classList.remove("hidden");
+          this.setUrlStatus(
+            "Thread links need the built-in CS helper enabled. Click Settings → Default, or use the CS bookmark!",
+            true,
+          );
+          return;
+        }
+        const topicRelay = buildCsTopicRelayUrl(this.relayUrl, parsed.topicParams);
+        if (!topicRelay) {
+          this.setUrlStatus("Your custom link helper address looks invalid. Click Settings → Default.", true);
+          return;
+        }
+        this.setUrlStatus("Finding the character drawing on that Chicken Smoothie thread…");
+        let topicRes: Response;
+        try {
+          topicRes = await fetch(topicRelay, { mode: "cors", credentials: "omit" });
+        } catch {
+          this.setUrlStatus(
+            "Couldn't reach that CS thread right now. Click the Piyosuke bookmark on the thread, or copy the image & Paste!",
+            true,
+          );
+          return;
+        }
+        if (!topicRes.ok) {
+          let errMsg = `HTTP ${topicRes.status}`;
+          try {
+            const errJson = (await topicRes.json()) as { error?: string };
+            if (errJson?.error) errMsg = errJson.error;
+          } catch {
+            // Non-JSON body
+          }
+          this.setUrlStatus(
+            `Couldn't open that thread (${errMsg}). If it's private, click the Piyosuke bookmark while viewing it, or copy the image & Paste!`,
+            true,
+          );
+          return;
+        }
+        const topicData = (await topicRes.json()) as CsTopicResolveResult;
+        targetImageUrl = topicData.imageUrl;
+        fallbackImageUrl = topicData.fallbackImageUrl;
+        if (!preferredName?.trim() && topicData.title) {
+          resolvedName = topicData.title;
+        }
+      }
+
+      const useRelay = Boolean(this.relayUrl && parsed.isCsHost);
+      const primaryFetchUrl = useRelay
+        ? buildRelayFetchUrl(this.relayUrl!, targetImageUrl)
+        : targetImageUrl;
+      if (!primaryFetchUrl) {
+        this.setUrlStatus("Your custom link helper address looks invalid. Click Settings → Default.", true);
+        return;
+      }
+
+      this.setUrlStatus("Loading picture from Chicken Smoothie…");
+
+      const tryFetch = async (urlToFetch: string): Promise<Response | null> => {
+        try {
+          return await fetch(urlToFetch, { mode: "cors", credentials: "omit" });
+        } catch {
+          return null;
+        }
+      };
+
+      let res = await tryFetch(primaryFetchUrl);
+      if ((!res || !res.ok) && fallbackImageUrl) {
+        const fbFetchUrl = useRelay
+          ? buildRelayFetchUrl(this.relayUrl!, fallbackImageUrl)
+          : fallbackImageUrl;
+        if (fbFetchUrl) {
+          const fbRes = await tryFetch(fbFetchUrl);
+          if (fbRes && fbRes.ok) {
+            res = fbRes;
+            targetImageUrl = fallbackImageUrl;
+          }
+        }
+      }
+
+      if (!res) {
         if (parsed.isCsHost && !this.relayUrl) {
           this.elRelayConfigRow.classList.remove("hidden");
           this.setUrlStatus(
@@ -1216,9 +1363,9 @@ class PiyosukeApp {
 
       const blob = await res.blob();
       if (target === "ref") {
-        this.activeSourceUrl = parsed.url;
+        this.activeSourceUrl = targetImageUrl;
       }
-      await this.loadImageFile(blob, target, parsed.suggestedName);
+      await this.loadImageFile(blob, target, resolvedName);
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
       this.setUrlLoaderOpen(false);
@@ -1229,6 +1376,21 @@ class PiyosukeApp {
   }
 
   private async handleInboundHandoff(): Promise<void> {
+    // 1-click bookmarklet handoff from an Oekaki Reference Sheet / Adoptable thread or single pet page
+    if (window.location.hash.startsWith("#cs-ref=")) {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const refUrl = hashParams.get("cs-ref")?.trim() ?? "";
+      const refName = hashParams.get("name")?.trim() ?? "";
+      window.history.replaceState(null, "", window.location.pathname);
+      if (refUrl) {
+        this.setMode("extract");
+        this.setUrlLoaderOpen(true, false);
+        this.elUrlLoaderInput.value = refUrl;
+        await this.loadImageFromUrl(refUrl, "ref", refName || undefined);
+        return;
+      }
+    }
+
     const csPetsPayload = decodeCsPetsHandoff(window.location.hash);
     if (csPetsPayload) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -1338,10 +1500,14 @@ class PiyosukeApp {
       if (target === "ref") {
         this.refImage = loaded;
         this.refRoiDisplay = null;
+        this.cropNudgeDismissed = false;
         this.activeCharacterId = null;
         this.lockedHighlightOwner = null;
+        this.companionHighlightOwner = null;
+        this.companionHighlightSwatchId = null;
         this.runExtraction();
         if (this.wipImage) this.runComparison();
+        if (this.mode === "companion") this.syncCompanionRefView();
         this.showToast(`Loaded ${name} (${fullW}×${fullH})`);
       } else {
         this.wipImage = loaded;
@@ -1577,14 +1743,14 @@ class PiyosukeApp {
       this.inspector.clearImage();
       this.inspector.setRoi(null);
       this.elDropzone.classList.remove("hidden");
-      this.elDropzoneTitle.textContent = isCompare ? "Load your Oekaki drawing" : "Pick a pet or character ref";
+      this.elDropzoneTitle.textContent = isCompare ? "Load your Oekaki drawing" : "Pick a character or pet ref";
       this.elDropzoneDesc.textContent = isCompare
         ? "Drop, paste, or open a screenshot of your Oekaki drawing to spot off-color spots or missed swatches."
-        : "Drop, paste, or open any artwork to grab its exact colors and gradients for Oekaki.";
-      this.elLoadDemoBtn.textContent = isCompare ? "Try Sample Drawing" : "Try Sample Pet";
+        : "Drop, paste, or open any character ref or pet to grab its exact colors and gradients for Oekaki.";
+      this.elLoadDemoBtn.textContent = isCompare ? "Try Sample Drawing" : "Try Sample Character";
       this.elLoadAcoBtn.classList.toggle("hidden", isCompare);
-      this.elCanvasTitle.textContent = isCompare ? "Your Oekaki Drawing" : "Pet / Character Ref";
-      this.elCanvasFooterInfo.textContent = "Drop, paste, or open a pet or ref picture";
+      this.elCanvasTitle.textContent = isCompare ? "Your Oekaki Drawing" : "Character / Pet Ref";
+      this.elCanvasFooterInfo.textContent = "Drop, paste, or open a character ref or pet picture";
     }
   }
 
@@ -1858,6 +2024,14 @@ class PiyosukeApp {
   private renderPaletteLists(): void {
     this.elSwatchCount.textContent = String(this.swatches.length);
     this.elGradientCount.textContent = String(this.gradients.length);
+
+    // Subtle ref-sheet palette-box nudge when many colors are extracted from an uncropped ref
+    const showCropNudge =
+      this.refImage !== null &&
+      this.refRoiDisplay === null &&
+      !this.cropNudgeDismissed &&
+      this.swatches.length >= 10;
+    this.elCropNudgeBar.classList.toggle("hidden", !showCropNudge);
 
     // Flat swatches
     this.elSwatchGrid.innerHTML = "";
@@ -2533,6 +2707,9 @@ class PiyosukeApp {
         });
         if (this.mode === "extract" || this.mode === "compare") {
           this.syncCanvasImage();
+        }
+        if (this.mode === "companion") {
+          this.syncCompanionRefView();
         }
         this.renderComparePanel();
       } catch {
@@ -3704,6 +3881,127 @@ class PiyosukeApp {
     }
   }
 
+  private syncCompanionRefView(): void {
+    const activeSaved = this.activeCharacterId
+      ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
+      : null;
+    const hasRefImg = this.refImage !== null;
+    const thumbSrc = activeSaved?.thumbnailDataUrl ?? null;
+    const hasVisual = hasRefImg || Boolean(thumbSrc);
+
+    this.elCompanionRefToggleBtn.classList.toggle("hidden", !hasVisual);
+    this.elCompanionRefToggleBtn.textContent = this.companionShowRef ? "Hide Ref" : "Show Ref";
+    this.elCompanionRefBox.classList.toggle("hidden", !hasVisual || !this.companionShowRef);
+    if (!hasVisual || !this.companionShowRef) return;
+
+    this.elCompanionRefMeta.innerHTML = "";
+    const title = document.createElement("strong");
+    title.textContent = activeSaved?.name ?? this.refImage?.name ?? "Character Ref";
+    this.elCompanionRefMeta.appendChild(title);
+
+    if (activeSaved && activeSaved.tags.length > 0) {
+      for (const t of activeSaved.tags.slice(0, 3)) {
+        const pill = document.createElement("span");
+        pill.className = "lib-card-tag";
+        pill.textContent = t;
+        this.elCompanionRefMeta.appendChild(pill);
+      }
+    }
+    if (activeSaved?.notes) {
+      const note = document.createElement("span");
+      note.style.fontSize = "11px";
+      note.style.color = "var(--muted)";
+      note.textContent = `· ${activeSaved.notes}`;
+      this.elCompanionRefMeta.appendChild(note);
+    }
+
+    if (hasRefImg && this.refImage) {
+      this.elCompanionRefViewport.classList.remove("hidden");
+      this.elCompanionRefFallback.classList.add("hidden");
+      this.companionInspector.setBackdrop(this.backdrop);
+      this.companionInspector.setImage(this.refImage.rgba, this.refImage.width, this.refImage.height);
+      this.companionInspector.setZoom(this.companionZoom);
+      if (this.companionHighlightOwner !== null && this.extraction) {
+        this.companionInspector.highlightOwner(
+          this.extraction.pixelOwner,
+          this.refImage.analysisWidth,
+          this.refImage.analysisHeight,
+          this.refImage.analysisRgba,
+          this.companionHighlightOwner,
+        );
+        this.elCompanionClearHlBtn.classList.remove("hidden");
+      } else {
+        this.companionInspector.clearOverlay();
+        this.elCompanionClearHlBtn.classList.add("hidden");
+      }
+    } else if (thumbSrc) {
+      this.elCompanionRefViewport.classList.add("hidden");
+      this.elCompanionRefFallback.classList.remove("hidden");
+      this.elCompanionRefThumb.src = thumbSrc;
+      this.elCompanionClearHlBtn.classList.add("hidden");
+    }
+  }
+
+  private handleCompanionRefPick(sample: SampledPixel): void {
+    const activeSwatches = this.swatches.filter((s) => s.included);
+    const activeGradients = this.gradients.filter((g) => g.included);
+    const closest = findClosestReferenceColor(sample.rgb, activeSwatches, activeGradients);
+
+    let copyHex = sample.hex;
+    let label = "";
+    let matchedSwatchId: string | null = null;
+    let ownerIdx: number | null = null;
+
+    if (closest && closest.deltaE <= 0.045) {
+      copyHex = closest.hex;
+      if (closest.source === "swatch") {
+        const sw = activeSwatches.find((s) => s.hex.toUpperCase() === closest.hex.toUpperCase());
+        if (sw) {
+          matchedSwatchId = sw.id;
+          label = sw.label ? ` (${sw.label})` : "";
+          if (this.extraction) {
+            const idx = this.extraction.swatches.findIndex((s) => s.id === sw.id);
+            if (idx !== -1) ownerIdx = idx;
+          }
+        }
+      }
+    }
+
+    const copied = this.formatHexForCopy(copyHex);
+    void this.copyText(copied, `Copied ${copied}${label}`);
+
+    this.companionHighlightSwatchId = matchedSwatchId;
+    this.companionHighlightOwner = ownerIdx;
+    if (ownerIdx !== null && this.extraction && this.refImage) {
+      this.companionInspector.highlightOwner(
+        this.extraction.pixelOwner,
+        this.refImage.analysisWidth,
+        this.refImage.analysisHeight,
+        this.refImage.analysisRgba,
+        ownerIdx,
+      );
+      this.elCompanionClearHlBtn.classList.remove("hidden");
+    } else {
+      this.companionInspector.clearOverlay();
+      this.elCompanionClearHlBtn.classList.add("hidden");
+    }
+    this.syncCompanionSwatchHighlight();
+  }
+
+  private syncCompanionSwatchHighlight(): void {
+    this.elCompanionBody
+      .querySelectorAll<HTMLButtonElement>(".companion-swatch-btn")
+      .forEach((btn) => {
+        const hit =
+          this.companionHighlightSwatchId !== null &&
+          btn.dataset.swatchId === this.companionHighlightSwatchId;
+        btn.classList.toggle("is-highlighted", hit);
+        if (hit) {
+          btn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      });
+  }
+
   private renderCompanionView(): void {
     // Populate character dropdown
     this.elCompanionSelect.innerHTML = "";
@@ -3716,8 +4014,8 @@ class PiyosukeApp {
     wsOpt.textContent = activeSaved
       ? activeSaved.name
       : this.refImage
-        ? `Workspace: ${this.refImage.name}`
-        : "Current Workspace";
+        ? `Current Character: ${this.refImage.name}`
+        : "Current Character";
     if (!activeSaved) wsOpt.selected = true;
     this.elCompanionSelect.appendChild(wsOpt);
 
@@ -3735,67 +4033,16 @@ class PiyosukeApp {
     this.elCompanionAcoBtn.disabled = !hasAny;
     this.elCompanionCardBtn.disabled = !hasAny;
 
+    this.syncCompanionRefView();
+
     this.elCompanionBody.innerHTML = "";
     if (!hasAny) {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Open a pet in Palette or pick a saved pet above—then tap any color to copy its hex code while drawing in Oekaki!";
+        "Open a character ref in Palette or pick a saved character above—then view the ref & tap colors side-by-side while drawing in Oekaki!";
       this.elCompanionBody.appendChild(p);
       return;
-    }
-
-    // Compact reference preview + notes strip
-    const thumbSrc = activeSaved?.thumbnailDataUrl
-      ? activeSaved.thumbnailDataUrl
-      : this.refImage
-        ? this.createThumbnailDataUrl(
-            this.refImage.analysisRgba,
-            this.refImage.analysisWidth,
-            this.refImage.analysisHeight,
-          )
-        : null;
-
-    if (thumbSrc || activeSaved?.notes || (activeSaved && activeSaved.tags.length > 0)) {
-      const box = document.createElement("div");
-      box.className = "companion-preview-box";
-      if (thumbSrc) {
-        const img = document.createElement("img");
-        img.className = "companion-preview-img";
-        img.src = thumbSrc;
-        img.alt = activeSaved?.name ?? this.refImage?.name ?? "Character reference";
-        box.appendChild(img);
-      }
-      const info = document.createElement("div");
-      info.style.minWidth = "0";
-      const title = document.createElement("div");
-      title.style.fontWeight = "700";
-      title.style.fontSize = "14px";
-      title.textContent = activeSaved?.name ?? this.refImage?.name ?? "Current Palette";
-      info.appendChild(title);
-
-      if (activeSaved && activeSaved.tags.length > 0) {
-        const tags = document.createElement("div");
-        tags.className = "lib-card-tags";
-        for (const t of activeSaved.tags) {
-          const pill = document.createElement("span");
-          pill.className = "lib-card-tag";
-          pill.textContent = t;
-          tags.appendChild(pill);
-        }
-        info.appendChild(tags);
-      }
-
-      if (activeSaved?.notes) {
-        const notes = document.createElement("p");
-        notes.style.margin = "6px 0 0";
-        notes.style.fontSize = "12px";
-        notes.style.color = "var(--muted)";
-        notes.textContent = activeSaved.notes;
-        info.appendChild(notes);
-      }
-      box.appendChild(info);
-      this.elCompanionBody.appendChild(box);
     }
 
     // Large thumb-friendly swatch copy grid
@@ -3803,9 +4050,12 @@ class PiyosukeApp {
       const grid = document.createElement("div");
       grid.className = "companion-swatch-grid";
       for (const sw of activeSwatches) {
+        const ownerIdx = this.extraction ? this.extraction.swatches.findIndex((s) => s.id === sw.id) : -1;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "companion-swatch-btn";
+        btn.className =
+          "companion-swatch-btn" + (this.companionHighlightSwatchId === sw.id ? " is-highlighted" : "");
+        btn.dataset.swatchId = sw.id;
         btn.style.background = sw.hex;
         btn.style.color = contrastInk(sw.rgb);
         const hexSpan = document.createElement("span");
@@ -3818,6 +4068,25 @@ class PiyosukeApp {
         btn.addEventListener("click", () => {
           const copied = this.formatHexForCopy(sw.hex);
           void this.copyText(copied, `Copied ${copied}${sw.label ? ` (${sw.label})` : ""}`);
+          if (ownerIdx !== -1 && this.extraction && this.refImage && this.companionShowRef) {
+            const toggleOff = this.companionHighlightOwner === ownerIdx;
+            this.companionHighlightOwner = toggleOff ? null : ownerIdx;
+            this.companionHighlightSwatchId = toggleOff ? null : sw.id;
+            if (toggleOff) {
+              this.companionInspector.clearOverlay();
+              this.elCompanionClearHlBtn.classList.add("hidden");
+            } else {
+              this.companionInspector.highlightOwner(
+                this.extraction.pixelOwner,
+                this.refImage.analysisWidth,
+                this.refImage.analysisHeight,
+                this.refImage.analysisRgba,
+                ownerIdx,
+              );
+              this.elCompanionClearHlBtn.classList.remove("hidden");
+            }
+            this.syncCompanionSwatchHighlight();
+          }
         });
         grid.appendChild(btn);
       }

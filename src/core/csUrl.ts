@@ -2,10 +2,26 @@
  * Chicken Smoothie image URL / BBCode parser and CORS relay URL helpers.
  */
 
+export interface CsTopicParams {
+  t: string;
+  f?: string;
+}
+
+export interface CsTopicResolveResult {
+  title: string;
+  artist: string | null;
+  oekakiId: string | null;
+  imageUrl: string;
+  fallbackImageUrl: string | null;
+  topicUrl: string;
+}
+
 export interface ParsedImageUrl {
   url: string;
   isCsHost: boolean;
   suggestedName: string;
+  /** Present when the user pasted a CS forum thread (`Forum/viewtopic.php?t=...`). */
+  topicParams?: CsTopicParams;
 }
 
 export interface ParsedCsCollectionInput {
@@ -46,6 +62,7 @@ export const DEFAULT_RELAY_URL = "https://piyosuke-cs-relay.zrbw.workers.dev";
 
 const HOSTNAME_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
 const BBCODE_IMG_RE = /\[img\]([\s\S]*?)\[\/img\]/i;
+const BBCODE_URL_RE = /\[url=(https?:\/\/[^\]\s]+)\]/i;
 
 /**
  * Returns true strictly for chickensmoothie.com and its subdomains.
@@ -91,6 +108,11 @@ export function parseImageInputUrl(raw: string): ParsedImageUrl | null {
   const bbMatch = BBCODE_IMG_RE.exec(candidate);
   if (bbMatch && bbMatch[1]) {
     candidate = bbMatch[1].trim();
+  } else {
+    const bbUrl = BBCODE_URL_RE.exec(candidate);
+    if (bbUrl && bbUrl[1]) {
+      candidate = bbUrl[1].trim();
+    }
   }
 
   // Strip optional angle brackets or quotes around pasted URLs
@@ -110,6 +132,49 @@ export function parseImageInputUrl(raw: string): ParsedImageUrl | null {
   const isCsHost = isAllowedCsHost(parsed.hostname);
   if (isCsHost && parsed.protocol === "http:") {
     parsed.protocol = "https:";
+  }
+
+  if (isCsHost) {
+    // CS individual pet page: /viewpet.php?id=12345 -> lossless transparent pet PNG
+    if (/^\/viewpet\.php$/i.test(parsed.pathname)) {
+      const petId = (parsed.searchParams.get("id") ?? "").trim();
+      if (/^\d{1,12}$/.test(petId)) {
+        return {
+          url: `https://www.chickensmoothie.com/pet/${petId}&trans=1.jpg`,
+          isCsHost: true,
+          suggestedName: `cs-pet-${petId}.png`,
+        };
+      }
+    }
+
+    // CS Oekaki / Reference Sheet / Adoptables forum thread: /Forum/viewtopic.php?t=12345
+    if (/^\/forum\/viewtopic\.php$/i.test(parsed.pathname)) {
+      const topicId = (parsed.searchParams.get("t") ?? "").trim();
+      const forumId = (parsed.searchParams.get("f") ?? "").trim();
+      if (/^\d{1,12}$/.test(topicId)) {
+        const cleanTopic = new URL("https://www.chickensmoothie.com/Forum/viewtopic.php");
+        const topicParams: CsTopicParams = { t: topicId };
+        if (/^\d{1,12}$/.test(forumId)) {
+          cleanTopic.searchParams.set("f", forumId);
+          topicParams.f = forumId;
+        }
+        cleanTopic.searchParams.set("t", topicId);
+        return {
+          url: cleanTopic.toString(),
+          isCsHost: true,
+          suggestedName: `cs-topic-${topicId}`,
+          topicParams,
+        };
+      }
+    }
+
+    // CS Oekaki direct image URL: upgrade format=auto to lossless PNG for exact hex codes
+    if (/\/oekaki\/image\/image\.php$/i.test(parsed.pathname)) {
+      const fmt = (parsed.searchParams.get("format") ?? "").toLowerCase();
+      if (!fmt || fmt === "auto") {
+        parsed.searchParams.set("format", "png");
+      }
+    }
   }
 
   return {
@@ -220,6 +285,25 @@ export function parseCsCollectionInput(raw: string): ParsedCsCollectionInput | n
 /**
  * Builds the Worker URL to fetch a parsed JSON page of a public Chicken Smoothie pet group.
  */
+/**
+ * Builds the Worker URL to resolve a Chicken Smoothie forum topic (`viewtopic.php?t=...`)
+ * into its Oekaki character drawing URL and title.
+ */
+export function buildCsTopicRelayUrl(
+  relayBase: string,
+  params: CsTopicParams,
+): string | null {
+  const normalizedBase = normalizeRelayUrl(relayBase);
+  if (!normalizedBase) return null;
+  if (!/^\d{1,12}$/.test(params.t)) return null;
+  const u = new URL(`${normalizedBase}/cs/topic`);
+  u.searchParams.set("t", params.t);
+  if (params.f && /^\d{1,12}$/.test(params.f)) {
+    u.searchParams.set("f", params.f);
+  }
+  return u.toString();
+}
+
 export function buildCsGroupPageRelayUrl(
   relayBase: string,
   params: { userid: string; groupid?: string; pageStart?: number; pageSize?: number },

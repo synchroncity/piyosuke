@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_RELAY_URL,
   buildCsGroupPageRelayUrl,
+  buildCsTopicRelayUrl,
   buildRelayFetchUrl,
   isAllowedCsHost,
   normalizeRelayUrl,
@@ -9,6 +10,7 @@ import {
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
 } from "../src/core/csUrl.ts";
+import { parseCsTopicHtml } from "../worker/src/csTopic.ts";
 import {
   buildCsCollectionBookmarklet,
   decodeCsPetsHandoff,
@@ -556,13 +558,132 @@ describe("Chicken Smoothie pet collection importer", () => {
     expect(decodeCsPetsHandoff(`#pets=${badVersion}`)).toBeNull();
   });
 
-  test("buildCsCollectionBookmarklet produces valid syntactically parseable JavaScript URL", () => {
+  test("buildCsCollectionBookmarklet supports Oekaki topics, viewpet, and viewgroup with valid JS syntax", () => {
     const url = buildCsCollectionBookmarklet("https://synchroncity.github.io/piyosuke/");
     expect(url.startsWith("javascript:")).toBe(true);
     expect(url).toContain("https://synchroncity.github.io/piyosuke/");
     expect(url).toContain("#pets=");
+    expect(url).toContain("#cs-ref=");
+    expect(url).toContain("viewtopic");
     // Parse JS body via Function constructor to verify zero syntax errors
     const jsBody = url.slice("javascript:".length);
     expect(() => new Function(jsBody)).not.toThrow();
+  });
+});
+
+describe("CS Oekaki Forum Topic & Pet Page URL Support", () => {
+  test("parseImageInputUrl converts viewpet.php, viewtopic.php, BBCode [url], and upgrades format=auto to png", () => {
+    const petPage = parseImageInputUrl("https://www.chickensmoothie.com/viewpet.php?id=519238529");
+    expect(petPage).toEqual({
+      url: "https://www.chickensmoothie.com/pet/519238529&trans=1.jpg",
+      isCsHost: true,
+      suggestedName: "cs-pet-519238529.png",
+    });
+
+    const topic = parseImageInputUrl("https://www.chickensmoothie.com/Forum/viewtopic.php?f=128&t=5162036&p=123#p123");
+    expect(topic).not.toBeNull();
+    expect(topic!.isCsHost).toBe(true);
+    expect(topic!.topicParams).toEqual({ t: "5162036", f: "128" });
+
+    const bbTopic = parseImageInputUrl(
+      "[url=https://www.chickensmoothie.com/Forum/viewtopic.php?t=5162036]Lost ref[/url]",
+    );
+    expect(bbTopic?.topicParams).toEqual({ t: "5162036" });
+
+    const oekakiAuto = parseImageInputUrl(
+      "https://www.chickensmoothie.com/oekaki/image/image.php?id=4425043&size=medium&format=auto",
+    );
+    expect(oekakiAuto?.url).toContain("format=png");
+    expect(oekakiAuto?.url).not.toContain("format=auto");
+
+    expect(buildCsTopicRelayUrl(DEFAULT_RELAY_URL, { t: "5162036", f: "128" })).toBe(
+      `${DEFAULT_RELAY_URL}/cs/topic?t=5162036&f=128`,
+    );
+    expect(buildCsTopicRelayUrl(DEFAULT_RELAY_URL, { t: "5162036&evil=1" })).toBeNull();
+  });
+
+  test("parseCsTopicHtml extracts Oekaki drawing, title, artist, and lossless large+medium PNG URLs", () => {
+    const sampleHtml = `
+      <html>
+        <head><title>View topic - Lost &amp; Found - Chicken Smoothie</title></head>
+        <body>
+          <h3><a href="./viewtopic.php?f=128&amp;t=5162036">Lost &amp; Found by Error</a></h3>
+          <ul class="ok-topic-head-images">
+            <li class="ok-topic-head-image large">
+              <img src="/oekaki/image/image.php?id=4425043&amp;size=medium&amp;format=auto&amp;rev=1797748729"/>
+            </li>
+          </ul>
+        </body>
+      </html>
+    `;
+    const parsed = parseCsTopicHtml(sampleHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?f=128&t=5162036");
+    expect(parsed).not.toBeNull();
+    expect(parsed!.title).toBe("Lost & Found");
+    expect(parsed!.artist).toBe("Error");
+    expect(parsed!.oekakiId).toBe("4425043");
+    expect(parsed!.imageUrl).toBe(
+      "https://www.chickensmoothie.com/oekaki/image/image.php?id=4425043&size=large&format=png&rev=1797748729",
+    );
+    expect(parsed!.fallbackImageUrl).toBe(
+      "https://www.chickensmoothie.com/oekaki/image/image.php?id=4425043&size=medium&format=png&rev=1797748729",
+    );
+  });
+
+  test("parseCsTopicHtml falls back to embedded CS pet image and ignores external hosts", () => {
+    const petPostHtml = `
+      <html><head><title>View topic - My Wolf - Chicken Smoothie</title></head>
+      <body><div class="content">
+        <img src="https://evil.example/tracker.png"/>
+        <img src="https://www.chickensmoothie.com/pet/519238529.jpg"/>
+      </div></body></html>
+    `;
+    const parsed = parseCsTopicHtml(petPostHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?t=99");
+    expect(parsed?.title).toBe("My Wolf");
+    expect(parsed?.imageUrl).toBe("https://www.chickensmoothie.com/pet/519238529&trans=1.jpg");
+
+    const externalSpoofHtml = `<html><body><div class="content"><img src="https://evil.example/pet/519238529.jpg"/><img src="https://evil.example/oekaki/image/image.php?id=4425043"/></div></body></html>`;
+    expect(parseCsTopicHtml(externalSpoofHtml, "https://www.chickensmoothie.com/Forum/viewtopic.php?t=99")).toBeNull();
+  });
+
+  test("Worker /cs/topic rejects invalid IDs and disallowed origins, and resolves mocked Oekaki HTML", async () => {
+    const badIdRes = await worker.fetch(
+      new Request("https://relay.example/cs/topic?t=abc", {
+        headers: { Origin: "https://synchroncity.github.io" },
+      }),
+      {},
+    );
+    expect(badIdRes.status).toBe(400);
+
+    const badOriginRes = await worker.fetch(
+      new Request("https://relay.example/cs/topic?t=5162036", {
+        headers: { Origin: "https://evil.example" },
+      }),
+      {},
+    );
+    expect(badOriginRes.status).toBe(403);
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        `<title>View topic - Luna Ref - Chicken Smoothie</title>
+         <ul class="ok-topic-head-images"><li class="ok-topic-head-image"><img src="/oekaki/image/image.php?id=777&amp;size=medium&amp;format=auto"/></li></ul>`,
+        { status: 200, headers: { "Content-Type": "text/html" } },
+      )) as unknown as typeof fetch;
+    try {
+      const okRes = await worker.fetch(
+        new Request("https://relay.example/cs/topic?t=5162036&f=128", {
+          headers: { Origin: "https://synchroncity.github.io" },
+        }),
+        {},
+      );
+      expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
+      const body = (await okRes.json()) as { title: string; imageUrl: string; oekakiId: string };
+      expect(body.title).toBe("Luna Ref");
+      expect(body.oekakiId).toBe("777");
+      expect(body.imageUrl).toContain("size=large&format=png");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

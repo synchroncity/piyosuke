@@ -39,7 +39,7 @@
             Check Art
           </button>
           <button type="button" id="tab-library" class="mode-tab" role="tab" aria-selected="false">
-            My Pets <span id="library-count-badge" class="tab-badge">0</span>
+            Characters <span id="library-count-badge" class="tab-badge">0</span>
           </button>
           <button type="button" id="tab-companion" class="mode-tab" role="tab" aria-selected="false">
             Color Bar
@@ -115,8 +115,8 @@
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="Paste a Chicken Smoothie pet link, image address, or [img] BBCode"
-                aria-label="Chicken Smoothie link or BBCode"
+                placeholder="Paste a CS Oekaki thread, pet link, image address, or [img] BBCode"
+                aria-label="Chicken Smoothie thread, pet link, or BBCode"
               />
               <button type="submit" id="btn-url-fetch" class="btn btn-xs btn-primary">Load</button>
               <button type="button" id="btn-relay-toggle" class="btn btn-xs" title="Advanced image connection settings">
@@ -272,6 +272,13 @@
                 </div>
               </details>
             </div>
+            <div id="crop-nudge-bar" class="crop-nudge-bar hidden">
+              <span>Ref sheet with a palette box? Box just the swatches for cleaner colors.</span>
+              <div class="toolbar-row">
+                <button type="button" id="btn-crop-nudge" class="btn btn-xs btn-soft">Crop Box</button>
+                <button type="button" id="btn-crop-nudge-dismiss" class="btn btn-xs" aria-label="Dismiss tip">×</button>
+              </div>
+            </div>
             <div id="swatch-grid" class="swatch-grid"></div>
           </section>
         </div>
@@ -287,8 +294,8 @@
         </div>
       </main>
 
-      <!-- Saved Pets & OCs View -->
-      <section id="view-library" class="library-view hidden" aria-label="My Saved Pets & OCs">
+      <!-- Saved Characters & Pets View -->
+      <section id="view-library" class="library-view hidden" aria-label="Saved Characters & Pets">
         <div class="panel">
           <div class="panel-header library-toolbar">
             <div class="library-search-wrap">
@@ -296,8 +303,8 @@
                 id="lib-search"
                 class="url-loader-input"
                 type="search"
-                placeholder="Search pet name, group, color note, or #hex…"
-                aria-label="Search saved pets and characters"
+                placeholder="Search character, pet, folder, color note, or #hex…"
+                aria-label="Search saved characters and pets"
               />
             </div>
             <div class="toolbar-row">
@@ -388,9 +395,9 @@
           <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
             <div class="collection-source-row">
               <div class="collection-source-text">
-                <strong>Import Your Chicken Smoothie Pets</strong>
+                <strong>1-Click Chicken Smoothie Bookmark</strong>
                 <span class="url-loader-status">
-                  Drag this button to your bookmarks bar, then click it on any <em>My pets</em> page!
+                  Drag to your bookmarks bar—click on any <strong>Oekaki character thread</strong>, <strong>pet page</strong>, or <strong>My pets</strong> group!
                 </span>
               </div>
               <div class="toolbar-row">
@@ -487,7 +494,7 @@
             ></textarea>
             <div class="toolbar-row">
               <button type="button" id="btn-lib-batch-url-run" class="btn btn-xs btn-primary">
-                Import All to My Pets
+                Import All to Characters
               </button>
               <button type="button" id="btn-lib-batch-url-close" class="btn btn-xs">Close</button>
               <span id="lib-batch-url-status" class="url-loader-status"></span>
@@ -511,12 +518,15 @@
         </div>
       </section>
 
-      <!-- Compact Side-by-Side Color Bar (great for iPad Split View / Slide Over beside Oekaki) -->
+      <!-- Compact Side-by-Side Color Bar & Character Reference (for iPad Split View / Slide Over beside Oekaki) -->
       <section id="view-companion" class="companion-view hidden" aria-label="Side-by-Side Color Bar">
         <div class="panel companion-panel">
           <div class="panel-header companion-header">
-            <select id="companion-char-select" class="companion-select" aria-label="Choose a saved pet or character"></select>
+            <select id="companion-char-select" class="companion-select" aria-label="Choose a character or pet"></select>
             <div class="toolbar-row">
+              <button type="button" id="btn-companion-ref-toggle" class="btn btn-xs" title="Show or hide the character reference picture">
+                Hide Ref
+              </button>
               <button type="button" id="btn-companion-aco" class="btn btn-xs btn-primary">Save for Oekaki (.aco)</button>
               <details class="pop-menu">
                 <summary class="btn btn-xs" aria-label="More Color Bar options">More ▾</summary>
@@ -527,6 +537,28 @@
               </details>
             </div>
           </div>
+
+          <div id="companion-ref-box" class="companion-ref-box hidden">
+            <div class="companion-ref-bar">
+              <div id="companion-ref-meta" class="companion-ref-meta"></div>
+              <div class="toolbar-row">
+                <button type="button" id="btn-companion-clear-hl" class="btn btn-xs btn-soft hidden">Clear</button>
+                <div class="seg-group" aria-label="Reference zoom">
+                  <button type="button" class="seg-btn btn-active" data-comp-zoom="fit">Fit</button>
+                  <button type="button" class="seg-btn" data-comp-zoom="1">1×</button>
+                  <button type="button" class="seg-btn" data-comp-zoom="2">2×</button>
+                </div>
+              </div>
+            </div>
+            <div id="companion-ref-viewport" class="companion-ref-viewport bg-checker"></div>
+            <div id="companion-ref-fallback" class="companion-ref-fallback hidden">
+              <img id="companion-ref-thumb" class="companion-ref-thumb-lg" alt="Character reference preview" />
+            </div>
+            <div id="companion-ref-hint" class="companion-ref-hint">
+              Tap anywhere on the character to copy &amp; spot its matching color
+            </div>
+          </div>
+
           <div id="companion-body" class="companion-body"></div>
         </div>
       </section>
@@ -594,9 +626,10 @@
           <div class="guide-section">
             <h4>Bring in your whole Chicken Smoothie pet collection</h4>
             <p class="guide-note">
-              Open <strong>My Pets → + Import My CS Pets</strong> and drag the <strong>Send Pets to Piyosuke</strong>
+              Open <strong>Characters → + Import My CS Pets</strong> and drag the <strong>Send Pets to Piyosuke</strong>
               button to your bookmarks bar (or tap <strong>Copy for iPad</strong> to save it as a bookmark in Safari).
-              Visit any of your Chicken Smoothie <em>My pets</em> pages (public or private) and click that bookmark—it
+              Click it on any <strong>Oekaki Reference Sheet / Adoptable thread</strong>, <strong>pet page</strong>, or
+              <em>My pets</em> page (public or private)—it
               can pull just that group or walk through your other groups too, grabbing each pet's exact colors, skipping
               duplicate designs, tagging each pet with its CS group folder, and skipping pets you already saved when you
               run it again later. You can also open a saved CS webpage or paste pet links / BBCode!
@@ -619,10 +652,11 @@
             </p>
           </div>
           <div class="guide-section">
-            <h4>Single pets &amp; iPad Share Sheet</h4>
+            <h4>Single characters, pets &amp; iPad Share Sheet</h4>
             <p class="guide-note">
-              <strong>From CS Link:</strong> paste any CS pet link, image address, or <code>[img]</code> BBCode right
-              in <strong>Palette</strong>.
+              <strong>From CS Link:</strong> paste any Chicken Smoothie <strong>Oekaki thread URL</strong>
+              (Reference Sheets, Adoptables, Editable Oekaki), <strong>pet page URL</strong>, image address, or
+              <code>[img]</code> BBCode right in <strong>Palette</strong>.
               <br />
               <strong>On iPad / iPhone (works on private pages too):</strong> install the Apple Shortcut below, then
               long-press any artwork on Chicken Smoothie → <strong>Share → Send to Piyosuke</strong>.
