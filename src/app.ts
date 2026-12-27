@@ -128,6 +128,7 @@ class PiyosukeApp {
   private elViewCompanion!: HTMLElement;
 
   private elCanvasTitle!: HTMLElement;
+  private elCanvasPanel!: HTMLElement;
   private elCanvasViewport!: HTMLDivElement;
   private elDropzone!: HTMLDivElement;
   private elDropzoneTitle!: HTMLElement;
@@ -216,6 +217,7 @@ class PiyosukeApp {
   private elCompanionHashBtn!: HTMLButtonElement;
   private elCompanionBody!: HTMLDivElement;
   private elSwatchCount!: HTMLElement;
+  private elPanelGradients!: HTMLElement;
   private elGradientCount!: HTMLElement;
   private elSwatchGrid!: HTMLDivElement;
   private elGradientList!: HTMLDivElement;
@@ -279,6 +281,7 @@ class PiyosukeApp {
     this.elViewCompanion = $("view-companion");
 
     this.elCanvasTitle = $("canvas-title");
+    this.elCanvasPanel = $("canvas-panel");
     this.elCanvasViewport = $("canvas-viewport");
     this.elDropzone = $("dropzone");
     this.elDropzoneTitle = $("dropzone-title");
@@ -364,6 +367,7 @@ class PiyosukeApp {
     this.elCompanionHashBtn = $("btn-companion-hash");
     this.elCompanionBody = $("companion-body");
     this.elSwatchCount = $("swatch-count");
+    this.elPanelGradients = $("panel-gradients");
     this.elGradientCount = $("gradient-count");
     this.elSwatchGrid = $("swatch-grid");
     this.elGradientList = $("gradient-list");
@@ -449,10 +453,22 @@ class PiyosukeApp {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       localStorage.setItem("piyosuke-theme", next);
-      this.elThemeBtn.textContent = next === "dark" ? "☀ Light" : "☾ Dark";
+      this.elThemeBtn.textContent = next === "dark" ? "☀" : "☾";
     });
     this.elThemeBtn.textContent =
-      document.documentElement.getAttribute("data-theme") === "dark" ? "☀ Light" : "☾ Dark";
+      document.documentElement.getAttribute("data-theme") === "dark" ? "☀" : "☾";
+
+    // Auto-close popover <details> menus on outside click or menu action
+    document.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement | null;
+      document.querySelectorAll<HTMLDetailsElement>("details.pop-menu[open], details.tune-disclosure[open]").forEach((d) => {
+        if (!target || !d.contains(target)) {
+          d.open = false;
+        } else if (target.closest(".pop-menu-item")) {
+          d.open = false;
+        }
+      });
+    });
 
     this.elHelpBtn.addEventListener("click", () => this.openHelpModal("guide"));
     this.elHelpTabGuide.addEventListener("click", () => this.setHelpTab("guide"));
@@ -1354,7 +1370,8 @@ class PiyosukeApp {
     const active = showingRefInCompare ? this.refImage : isCompare ? this.wipImage : this.refImage;
     const activeRoi = showingRefInCompare ? null : isCompare ? this.wipRoiDisplay : this.refRoiDisplay;
 
-    this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open WIP…" : "Open Image…";
+    this.elReplaceImageBtn.textContent = isCompare && !showingRefInCompare ? "Open WIP…" : "Open…";
+    this.elCanvasPanel.classList.toggle("is-empty", !active);
     this.elHeatmapBtn.classList.toggle("hidden", !isCompare || showingRefInCompare || !this.wipImage);
     this.elCropRoiBtn.classList.toggle("hidden", showingRefInCompare || !active);
     this.elClearCropBtn.classList.toggle("hidden", showingRefInCompare || !active || !activeRoi);
@@ -1619,7 +1636,7 @@ class PiyosukeApp {
     const exportCount = colors.length;
     this.elExportAcoBtn.disabled = exportCount === 0;
     this.elExportAcoBtn.textContent =
-      exportCount > 0 ? `Download .aco (${exportCount} swatches)` : "Download .aco for ChickenPaint";
+      exportCount > 0 ? `Download .aco (${exportCount})` : "Download .aco";
     this.elSaveCharBtn.disabled = exportCount === 0;
     this.elCopyHexBtn.disabled = exportCount === 0;
     this.elCopyBbBtn.disabled = exportCount === 0;
@@ -1628,7 +1645,7 @@ class PiyosukeApp {
     const activeSaved = this.activeCharacterId
       ? this.library.find((c) => c.id === this.activeCharacterId) ?? null
       : null;
-    this.elSaveCharBtn.textContent = activeSaved ? "Update Saved" : "Save to Library";
+    this.elSaveCharBtn.textContent = activeSaved ? "Update" : "Save";
     if (activeSaved) {
       this.elActiveCharPill.classList.remove("hidden");
       this.elActiveCharPill.innerHTML = "";
@@ -1825,16 +1842,10 @@ class PiyosukeApp {
       });
     }
 
-    // Detected gradients
+    // Detected gradients (hide panel entirely when empty to keep rail calm)
+    this.elPanelGradients.classList.toggle("hidden", this.gradients.length === 0);
     this.elGradientList.innerHTML = "";
-    if (this.gradients.length === 0) {
-      const p = document.createElement("p");
-      p.className = "empty-note";
-      p.textContent = this.refImage
-        ? "No smooth gradients detected — artwork looks purely flat-shaded."
-        : "Detected 2-stop, multi-stop, and radial gradients appear here.";
-      this.elGradientList.appendChild(p);
-    } else {
+    if (this.gradients.length > 0) {
       this.gradients.forEach((gr, gi) => {
         const ownerIdx = GRADIENT_OWNER_OFFSET + gi;
         const card = document.createElement("div");
@@ -3074,18 +3085,6 @@ class PiyosukeApp {
       openBtn.textContent = "Open";
       openBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "extract"));
 
-      const compBtn = document.createElement("button");
-      compBtn.type = "button";
-      compBtn.className = "btn btn-xs";
-      compBtn.textContent = "Companion";
-      compBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "companion"));
-
-      const cmpBtn = document.createElement("button");
-      cmpBtn.type = "button";
-      cmpBtn.className = "btn btn-xs";
-      cmpBtn.textContent = "Compare";
-      cmpBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "compare"));
-
       const acoBtn = document.createElement("button");
       acoBtn.type = "button";
       acoBtn.className = "btn btn-xs btn-soft";
@@ -3093,21 +3092,44 @@ class PiyosukeApp {
       acoBtn.title = "Download ChickenPaint .aco directly";
       acoBtn.addEventListener("click", () => this.downloadCharacterAco(char));
 
+      const compBtn = document.createElement("button");
+      compBtn.type = "button";
+      compBtn.className = "btn btn-xs";
+      compBtn.textContent = "Companion";
+      compBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "companion"));
+
+      const moreDetails = document.createElement("details");
+      moreDetails.className = "pop-menu";
+      const moreSummary = document.createElement("summary");
+      moreSummary.className = "btn btn-xs";
+      moreSummary.textContent = "⋯";
+      moreSummary.title = "More actions";
+      const moreList = document.createElement("div");
+      moreList.className = "pop-menu-list";
+
+      const cmpBtn = document.createElement("button");
+      cmpBtn.type = "button";
+      cmpBtn.className = "pop-menu-item";
+      cmpBtn.textContent = "Compare WIP";
+      cmpBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "compare"));
+
       const dupBtn = document.createElement("button");
       dupBtn.type = "button";
-      dupBtn.className = "btn btn-xs";
-      dupBtn.textContent = "Copy";
+      dupBtn.className = "pop-menu-item";
+      dupBtn.textContent = "Duplicate";
       dupBtn.title = "Duplicate character (e.g. alternate outfit/form)";
       dupBtn.addEventListener("click", () => void this.duplicateSavedCharacter(char));
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "btn btn-xs";
-      delBtn.textContent = "×";
+      delBtn.className = "pop-menu-item danger";
+      delBtn.textContent = "Delete";
       delBtn.title = "Delete from Library (Undo available)";
       delBtn.addEventListener("click", () => void this.deleteSavedCharacter(char));
 
-      actions.append(openBtn, compBtn, cmpBtn, acoBtn, dupBtn, delBtn);
+      moreList.append(cmpBtn, dupBtn, delBtn);
+      moreDetails.append(moreSummary, moreList);
+      actions.append(openBtn, acoBtn, compBtn, moreDetails);
       card.appendChild(actions);
       this.elLibGrid.appendChild(card);
     }

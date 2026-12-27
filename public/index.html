@@ -28,18 +28,15 @@
             <rect x="14.5" y="29" width="7" height="3.5" rx="1.5" fill="#FACC15" />
             <rect x="23" y="29" width="7" height="3.5" rx="1.5" fill="#A855F7" />
           </svg>
-          <div>
-            <span class="brand-title">Piyosuke</span>
-            <span class="brand-sub">Chicken Smoothie Oekaki Palette &amp; Gradients</span>
-          </div>
+          <span class="brand-title">Piyosuke</span>
         </div>
 
         <div class="mode-tabs" role="tablist" aria-label="Workspace mode">
           <button type="button" id="tab-extract" class="mode-tab active" role="tab" aria-selected="true">
-            Extract Palette
+            Extract
           </button>
           <button type="button" id="tab-compare" class="mode-tab" role="tab" aria-selected="false">
-            Compare WIP
+            Compare
           </button>
           <button type="button" id="tab-library" class="mode-tab" role="tab" aria-selected="false">
             Library <span id="library-count-badge" class="tab-badge">0</span>
@@ -53,33 +50,33 @@
           <button type="button" id="btn-help" class="btn btn-xs" title="Help, Oekaki Guide & Getting Started on Chicken Smoothie">
             Help
           </button>
-          <button type="button" id="btn-theme" class="btn btn-xs" title="Toggle light/dark studio">
-            ☾ Dark
+          <button type="button" id="btn-theme" class="btn btn-xs btn-icon" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+            ☾
           </button>
         </div>
       </header>
 
       <main id="workspace-studio" class="workspace">
         <!-- Left column: Reference / WIP Canvas Inspector -->
-        <section class="panel canvas-panel" aria-label="Artwork inspector">
-          <div class="panel-header">
+        <section id="canvas-panel" class="panel canvas-panel is-empty" aria-label="Artwork inspector">
+          <div class="panel-header canvas-header">
             <span id="canvas-title" class="panel-title">Reference Artwork</span>
             <div class="toolbar-row">
-              <button type="button" id="btn-replace-image" class="btn btn-xs">Open Image…</button>
+              <button type="button" id="btn-replace-image" class="btn btn-xs">Open…</button>
               <button type="button" id="btn-toolbar-paste" class="btn btn-xs" title="Paste image or Chicken Smoothie URL from clipboard">
                 Paste
               </button>
               <button type="button" id="btn-toolbar-url" class="btn btn-xs" title="Load a Chicken Smoothie image URL or [img] BBCode">
-                Load URL
+                CS URL
               </button>
               <button type="button" id="btn-loupe" class="btn btn-xs" title="Drag/touch 9×9 pixel loupe to sample exact full-res hex">
                 Loupe
               </button>
               <button type="button" id="btn-crop-roi" class="btn btn-xs hidden" title="Drag box around one character (on litter/ref sheet or Oekaki screenshot)">
-                Crop Area
+                Crop
               </button>
               <button type="button" id="btn-clear-crop" class="btn btn-xs btn-soft hidden" title="Reset crop to full image">
-                Clear Crop
+                Reset Crop
               </button>
               <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Toggle between WIP canvas and Reference artwork">
                 Peek Ref
@@ -93,18 +90,18 @@
             </div>
           </div>
 
-          <div class="controls-strip">
-            <div class="toolbar-row" aria-label="Zoom">
-              <button type="button" class="btn btn-xs btn-active" data-zoom="fit">Fit</button>
-              <button type="button" class="btn btn-xs" data-zoom="1">1×</button>
-              <button type="button" class="btn btn-xs" data-zoom="2">2×</button>
-              <button type="button" class="btn btn-xs" data-zoom="4">4×</button>
+          <div class="controls-strip canvas-view-controls">
+            <div class="seg-group" aria-label="Zoom">
+              <button type="button" class="seg-btn btn-active" data-zoom="fit">Fit</button>
+              <button type="button" class="seg-btn" data-zoom="1">1×</button>
+              <button type="button" class="seg-btn" data-zoom="2">2×</button>
+              <button type="button" class="seg-btn" data-zoom="4">4×</button>
             </div>
-            <div class="toolbar-row" aria-label="Canvas backdrop">
-              <button type="button" class="btn btn-xs btn-active" data-backdrop="checker" title="Transparency checkerboard">Grid</button>
-              <button type="button" class="btn btn-xs" data-backdrop="gray" title="Neutral 50% gray for color accuracy">Gray</button>
-              <button type="button" class="btn btn-xs" data-backdrop="dark" title="Dark backdrop">Dark</button>
-              <button type="button" class="btn btn-xs" data-backdrop="light" title="Light paper backdrop">Light</button>
+            <div class="seg-group" aria-label="Canvas backdrop">
+              <button type="button" class="seg-btn btn-active" data-backdrop="checker" title="Transparency checkerboard">Grid</button>
+              <button type="button" class="seg-btn" data-backdrop="gray" title="Neutral 50% gray for color accuracy">Gray</button>
+              <button type="button" class="seg-btn" data-backdrop="dark" title="Dark backdrop">Dark</button>
+              <button type="button" class="seg-btn" data-backdrop="light" title="Light paper backdrop">Light</button>
             </div>
           </div>
 
@@ -164,11 +161,14 @@
                 Drop, paste, or pick an existing artwork to extract exact flat hex codes &amp; gradients for ChickenPaint Oekaki.
               </p>
               <div class="dropzone-actions">
-                <button type="button" id="btn-choose-file" class="btn btn-primary">Choose Image…</button>
-                <button type="button" id="btn-paste-image" class="btn">Paste Image</button>
+                <button type="button" id="btn-choose-file" class="btn btn-primary">Choose Image</button>
+                <button type="button" id="btn-paste-image" class="btn">Paste</button>
                 <button type="button" id="btn-dropzone-url" class="btn">Load CS URL</button>
-                <button type="button" id="btn-load-demo" class="btn btn-soft">Try Demo Character</button>
-                <button type="button" id="btn-load-aco" class="btn">Load .aco</button>
+                <button type="button" id="btn-load-demo" class="btn btn-soft">Try Demo</button>
+              </div>
+              <div class="dropzone-alt">
+                or drop a PNG/JPG/WebP, or
+                <button type="button" id="btn-load-aco" class="link-btn">import an existing .aco</button>
               </div>
             </div>
           </div>
@@ -184,11 +184,23 @@
           <section class="panel export-card" aria-label="Export to ChickenPaint">
             <div class="export-primary-row">
               <button type="button" id="btn-export-aco" class="btn btn-primary" disabled>
-                Download .aco for ChickenPaint
+                Download .aco
               </button>
-              <button type="button" id="btn-save-character" class="btn btn-soft" disabled title="Save curated palette &amp; labels to your local Character Library">
-                Save to Library
+              <button type="button" id="btn-save-character" class="btn btn-soft" disabled title="Save curated palette to your local Library">
+                Save
               </button>
+              <details class="pop-menu">
+                <summary class="btn" aria-label="More export options">More ▾</summary>
+                <div class="pop-menu-list">
+                  <button type="button" id="btn-copy-hex" class="pop-menu-item" disabled>Copy Hex List</button>
+                  <button type="button" id="btn-copy-bbcode" class="pop-menu-item" disabled>Copy CS BBCode</button>
+                  <button type="button" id="btn-export-card" class="pop-menu-item" disabled>Palette Card PNG</button>
+                  <div class="pop-menu-sep"></div>
+                  <button type="button" id="btn-toggle-hash" class="pop-menu-item" title="Toggle # prefix when copying hex codes">
+                    Format: #HEX
+                  </button>
+                </div>
+              </details>
             </div>
             <div id="save-char-panel" class="save-char-panel hidden">
               <form id="save-char-form" class="save-char-form">
@@ -225,51 +237,40 @@
               </form>
             </div>
             <div id="active-char-pill" class="active-char-pill hidden"></div>
-            <div class="export-secondary-row">
-              <button type="button" id="btn-copy-hex" class="btn" disabled>Copy Hexes</button>
-              <button type="button" id="btn-toggle-hash" class="btn" title="Toggle # prefix when copying hex codes">
-                Format: #HEX
-              </button>
-              <button type="button" id="btn-copy-bbcode" class="btn" disabled>Copy CS BBCode</button>
-              <button type="button" id="btn-export-card" class="btn" disabled title="Export shareable Reference Palette Card PNG">
-                Palette Card PNG
-              </button>
-            </div>
             <div id="aco-preview-strip" class="aco-preview-strip hidden" aria-label="ChickenPaint swatch order preview"></div>
-            <p class="export-hint">
-              In Oekaki: open <strong>Color swatches</strong> → <code>⚙</code> → <strong>Load swatches from your computer…</strong> (works from iPad Files too).
-            </p>
           </section>
 
-          <section class="panel" aria-label="Detected gradients">
+          <section id="panel-gradients" class="panel hidden" aria-label="Detected gradients">
             <div class="panel-header">
-              <span class="panel-title">Detected Gradients (<span id="gradient-count">0</span>)</span>
+              <span class="panel-title">Gradients (<span id="gradient-count">0</span>)</span>
             </div>
             <div id="gradient-list" class="gradient-list"></div>
           </section>
 
           <section class="panel" aria-label="Extracted flat swatches">
             <div class="panel-header">
-              <span class="panel-title">Flat Swatches (<span id="swatch-count">0</span>)</span>
-              <form id="add-hex-form" class="add-hex-form">
-                <input
-                  id="add-hex-input"
-                  class="add-hex-input"
-                  type="text"
-                  placeholder="#FF6699"
-                  maxlength="7"
-                  aria-label="Add hex color"
-                />
-                <button type="submit" class="btn btn-xs">+ Add</button>
-              </form>
-            </div>
-            <div class="controls-strip">
-              <label class="slider-group">
-                <span>Merge tolerance</span>
-                <input id="tol-slider" type="range" min="8" max="60" value="22" />
-                <code id="tol-label">0.022</code>
-              </label>
-              <span style="font-size: 11px; color: var(--muted)">Tap swatch to copy hex &amp; highlight</span>
+              <span class="panel-title">Swatches (<span id="swatch-count">0</span>)</span>
+              <details class="tune-disclosure">
+                <summary class="btn btn-xs">Tune</summary>
+                <div class="tune-popover">
+                  <label class="slider-group">
+                    <span>Merge</span>
+                    <input id="tol-slider" type="range" min="8" max="60" value="22" />
+                    <code id="tol-label">0.022</code>
+                  </label>
+                  <form id="add-hex-form" class="add-hex-form">
+                    <input
+                      id="add-hex-input"
+                      class="add-hex-input"
+                      type="text"
+                      placeholder="#FF6699"
+                      maxlength="7"
+                      aria-label="Add hex color"
+                    />
+                    <button type="submit" class="btn btn-xs">+ Add</button>
+                  </form>
+                </div>
+              </details>
             </div>
             <div id="swatch-grid" class="swatch-grid"></div>
           </section>
@@ -303,24 +304,25 @@
               <button type="button" id="btn-lib-cs-collection" class="btn btn-xs btn-primary">
                 + Import CS Pets
               </button>
-              <button type="button" id="btn-lib-batch-files" class="btn btn-xs">
-                + Batch Images / .aco
-              </button>
-              <button type="button" id="btn-lib-batch-urls" class="btn btn-xs">
-                + Batch CS URLs
-              </button>
-              <button type="button" id="btn-lib-export-json" class="btn btn-xs">Backup JSON</button>
-              <button type="button" id="btn-lib-import-json" class="btn btn-xs">Restore JSON</button>
+              <details class="pop-menu">
+                <summary class="btn btn-xs" aria-label="More library actions">More ▾</summary>
+                <div class="pop-menu-list">
+                  <button type="button" id="btn-lib-batch-files" class="pop-menu-item">Import Images / .aco…</button>
+                  <button type="button" id="btn-lib-batch-urls" class="pop-menu-item">Batch CS Image URLs…</button>
+                  <div class="pop-menu-sep"></div>
+                  <button type="button" id="btn-lib-export-json" class="pop-menu-item">Backup Library JSON</button>
+                  <button type="button" id="btn-lib-import-json" class="pop-menu-item">Restore Library JSON…</button>
+                </div>
+              </details>
             </div>
           </div>
 
           <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
             <div class="collection-source-row">
               <div class="collection-source-text">
-                <strong>1-Click CS Collection Bookmarklet</strong>
+                <strong>Import from Chicken Smoothie</strong>
                 <span class="url-loader-status">
-                  Drag to your bookmarks bar (or copy into an iPad Safari bookmark). Open any Chicken Smoothie
-                  <em>My pets</em> page (public or private) and tap it to send one group or your whole collection here.
+                  Drag bookmarklet to your bar, then click it on any <em>My pets</em> page—or load a saved <code>.html</code> page.
                 </span>
               </div>
               <div class="toolbar-row">
@@ -332,74 +334,79 @@
                 >
                   Send CS Pets → Piyosuke
                 </a>
-                <button type="button" id="btn-cs-copy-bookmarklet" class="btn btn-xs">
-                  Copy Bookmarklet
+                <button type="button" id="btn-cs-copy-bookmarklet" class="btn btn-xs" title="Copy bookmarklet code for iPad Safari">
+                  Copy
                 </button>
+                <button type="button" id="btn-lib-cs-file" class="btn btn-xs">Load .html…</button>
                 <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close CS collection importer">
                   ×
                 </button>
               </div>
             </div>
 
-            <div class="collection-manual-row">
-              <textarea
-                id="lib-cs-paste-input"
-                class="batch-url-textarea"
-                rows="2"
-                placeholder="Or paste Chicken Smoothie pet links (viewpet.php?id=…), BBCode, or saved My Pets page HTML…"
-                aria-label="Paste Chicken Smoothie pet links or saved HTML"
-              ></textarea>
-              <div class="toolbar-row">
-                <button type="button" id="btn-lib-cs-scan" class="btn btn-xs">Scan Pasted Pets</button>
-                <button type="button" id="btn-lib-cs-file" class="btn btn-xs">Load Saved .html…</button>
+            <details class="inline-disclosure">
+              <summary>Or paste CS pet links / HTML…</summary>
+              <div class="collection-manual-row">
+                <textarea
+                  id="lib-cs-paste-input"
+                  class="batch-url-textarea"
+                  rows="2"
+                  placeholder="Paste viewpet.php?id=… links, BBCode, or saved My Pets HTML…"
+                  aria-label="Paste Chicken Smoothie pet links or saved HTML"
+                ></textarea>
+                <div class="toolbar-row">
+                  <button type="button" id="btn-lib-cs-scan" class="btn btn-xs">Scan Pasted Pets</button>
+                </div>
               </div>
-            </div>
+            </details>
 
             <div id="lib-cs-groups-wrap" class="collection-groups-wrap hidden">
               <div class="collection-groups-header">
                 <span id="lib-cs-owner-summary" class="collection-owner-summary"></span>
                 <div class="toolbar-row">
-                  <button type="button" id="btn-lib-cs-sel-smart" class="btn btn-xs">≤200 Pets</button>
-                  <button type="button" id="btn-lib-cs-sel-all" class="btn btn-xs">Select All</button>
+                  <button type="button" id="btn-lib-cs-sel-smart" class="btn btn-xs">≤200</button>
+                  <button type="button" id="btn-lib-cs-sel-all" class="btn btn-xs">All</button>
                   <button type="button" id="btn-lib-cs-sel-none" class="btn btn-xs">None</button>
                 </div>
               </div>
 
               <div id="lib-cs-groups-list" class="collection-groups-list" role="group" aria-label="Chicken Smoothie pet groups"></div>
 
-              <div class="collection-options-row">
-                <label class="toggle-chip">
-                  <input id="chk-cs-dedup" type="checkbox" checked />
-                  Deduplicate identical pet art
-                </label>
-                <label class="toggle-chip">
-                  <input id="chk-cs-skip-existing" type="checkbox" checked />
-                  Skip pets already in Library
-                </label>
-                <label class="toggle-chip">
-                  <input id="chk-cs-tag-group" type="checkbox" checked />
-                  Tag with CS group name
-                </label>
-                <label class="collection-limit-label">
-                  Max pets
-                  <input id="num-cs-max-pets" type="number" min="1" max="2000" value="200" class="collection-limit-input" />
-                </label>
-              </div>
-
-              <div class="toolbar-row">
-                <button type="button" id="btn-lib-cs-import" class="btn btn-xs btn-primary">
-                  Import Selected Pets
-                </button>
-                <button type="button" id="btn-lib-cs-stop" class="btn btn-xs hidden">Stop</button>
+              <div class="toolbar-row" style="justify-content: space-between; width: 100%">
+                <div class="toolbar-row">
+                  <button type="button" id="btn-lib-cs-import" class="btn btn-xs btn-primary">
+                    Import Selected Pets
+                  </button>
+                  <button type="button" id="btn-lib-cs-stop" class="btn btn-xs hidden">Stop</button>
+                </div>
+                <details class="inline-disclosure">
+                  <summary>Options</summary>
+                  <div class="collection-options-row">
+                    <label class="toggle-chip">
+                      <input id="chk-cs-dedup" type="checkbox" checked />
+                      Dedup identical art
+                    </label>
+                    <label class="toggle-chip">
+                      <input id="chk-cs-skip-existing" type="checkbox" checked />
+                      Skip existing
+                    </label>
+                    <label class="toggle-chip">
+                      <input id="chk-cs-tag-group" type="checkbox" checked />
+                      Tag by group
+                    </label>
+                    <label class="collection-limit-label">
+                      Max
+                      <input id="num-cs-max-pets" type="number" min="1" max="2000" value="200" class="collection-limit-input" />
+                    </label>
+                  </div>
+                </details>
               </div>
             </div>
 
             <div id="lib-cs-progress-track" class="collection-progress-track hidden" aria-hidden="true">
               <div id="lib-cs-progress-fill" class="collection-progress-fill"></div>
             </div>
-            <div id="lib-cs-status" class="url-loader-status">
-              Fetches lossless transparent PNGs via the built-in relay, deduplicates identical pet art, and mirrors CS groups as Library tags.
-            </div>
+            <div id="lib-cs-status" class="url-loader-status"></div>
           </div>
 
           <div id="lib-batch-url-panel" class="url-loader-bar hidden">
@@ -443,8 +450,13 @@
             <select id="companion-char-select" class="companion-select" aria-label="Choose character palette"></select>
             <div class="toolbar-row">
               <button type="button" id="btn-companion-aco" class="btn btn-xs btn-primary">Download .aco</button>
-              <button type="button" id="btn-companion-card" class="btn btn-xs">Card PNG</button>
-              <button type="button" id="btn-companion-hash" class="btn btn-xs">Format: #HEX</button>
+              <details class="pop-menu">
+                <summary class="btn btn-xs" aria-label="Companion options">More ▾</summary>
+                <div class="pop-menu-list">
+                  <button type="button" id="btn-companion-card" class="pop-menu-item">Palette Card PNG</button>
+                  <button type="button" id="btn-companion-hash" class="pop-menu-item">Format: #HEX</button>
+                </div>
+              </details>
             </div>
           </div>
           <div id="companion-body" class="companion-body"></div>
