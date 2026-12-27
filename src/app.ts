@@ -406,14 +406,14 @@ class PiyosukeApp {
   private syncRelayUi(): void {
     const isDefault = this.relayUrl === DEFAULT_RELAY_URL;
     this.elRelayUrlInput.value = this.relayUrl ?? "";
-    this.elRelayToggleBtn.classList.toggle("btn-active", Boolean(this.relayUrl));
-    this.elRelayToggleBtn.textContent = this.relayUrl ? "Relay ✓" : "Relay…";
+    this.elRelayToggleBtn.classList.toggle("btn-active", !isDefault && Boolean(this.relayUrl));
+    this.elRelayToggleBtn.textContent = "Settings";
     if (!this.elUrlLoaderStatus.classList.contains("is-error")) {
       this.elUrlLoaderStatus.textContent = isDefault
-        ? "Built-in Chicken Smoothie relay active — paste any public CS image URL or [img]…[/img] BBCode."
+        ? "Paste any public Chicken Smoothie pet link, image address, or [img] BBCode."
         : this.relayUrl
-          ? `Custom relay active: ${this.relayUrl}`
-          : "Relay disabled — paste a CORS-enabled URL or re-enable under Relay…";
+          ? `Using custom image helper: ${this.relayUrl}`
+          : "Built-in CS link helper is off — click Settings → Default to turn it back on.";
     }
   }
 
@@ -524,12 +524,12 @@ class PiyosukeApp {
         this.elUrlLoaderStatus.classList.remove("is-error");
         this.syncRelayUi();
         this.elRelayConfigRow.classList.add("hidden");
-        this.showToast("Restored built-in Chicken Smoothie relay");
+        this.showToast("Restored default Chicken Smoothie link settings");
         return;
       }
       const normalized = normalizeRelayUrl(raw);
       if (!normalized) {
-        this.setUrlStatus("Relay URL must be https:// (or http://localhost for local dev).", true);
+        this.setUrlStatus("Please enter a valid https:// address.", true);
         return;
       }
       this.relayUrl = normalized;
@@ -538,14 +538,14 @@ class PiyosukeApp {
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
       this.elRelayConfigRow.classList.add("hidden");
-      this.showToast("Saved Chicken Smoothie relay URL");
+      this.showToast("Saved custom link settings");
     });
     document.getElementById("btn-relay-clear")?.addEventListener("click", () => {
       this.relayUrl = DEFAULT_RELAY_URL;
       localStorage.removeItem(RELAY_STORAGE_KEY);
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
-      this.showToast("Restored built-in Chicken Smoothie relay");
+      this.showToast("Restored default Chicken Smoothie link settings");
     });
     document.getElementById("btn-shortcut-paste")?.addEventListener("click", () => {
       void this.pasteFromClipboard();
@@ -664,7 +664,7 @@ class PiyosukeApp {
       this.inspector.setLoupeMode(this.loupeMode);
       this.elLoupeBtn.classList.toggle("btn-active", this.loupeMode);
       if (this.loupeMode) {
-        this.showToast("Loupe active — drag on image to sample exact full-res hex");
+        this.showToast("Eyedropper on — drag over the picture to pick any exact color");
       }
     });
 
@@ -687,8 +687,8 @@ class PiyosukeApp {
       if (this.cropMode) {
         this.showToast(
           this.mode === "extract"
-            ? "Drag a box around one character or color-key strip to extract"
-            : "Drag a box around your character to ignore Oekaki toolbars",
+            ? "Drag a box around just one pet or color chart"
+            : "Drag a box around your drawing to ignore Oekaki toolbars",
         );
       }
     });
@@ -700,7 +700,7 @@ class PiyosukeApp {
     this.elPeekRefBtn.addEventListener("click", () => {
       if (!this.refImage) return;
       this.peekRefInCompare = !this.peekRefInCompare;
-      this.peekRefLabel = "Viewing Reference Artwork";
+      this.peekRefLabel = "Viewing Original Ref";
       if (!this.peekRefInCompare) this.lockedHighlightOwner = null;
       this.syncCanvasImage();
     });
@@ -726,7 +726,7 @@ class PiyosukeApp {
     // Sensitivity slider
     this.elTolSlider.addEventListener("input", () => {
       this.mergeTolerance = Number(this.elTolSlider.value) / 1000;
-      this.elTolLabel.textContent = this.mergeTolerance.toFixed(3);
+      this.elTolLabel.textContent = this.formatMergeToleranceLabel(this.mergeTolerance);
     });
     this.elTolSlider.addEventListener("change", () => {
       this.runExtraction();
@@ -783,18 +783,18 @@ class PiyosukeApp {
     });
     this.elLibCsBookmarkletLink.addEventListener("click", (e) => {
       e.preventDefault();
-      this.showToast("Drag this button to your bookmarks bar (or tap Copy Bookmarklet for iPad)");
+      this.showToast("Drag this button up to your bookmarks bar! (On iPad, tap Copy for iPad instead)");
     });
     document.getElementById("btn-cs-copy-bookmarklet")?.addEventListener("click", async () => {
       const code = this.elLibCsBookmarkletLink.getAttribute("href") ?? "";
       if (!code) return;
-      await this.copyText(code, "Copied bookmarklet! Edit any bookmark on iPad Safari and paste as its URL");
+      await this.copyText(code, "Copied! On iPad Safari, edit any bookmark and paste this as its address");
     });
     document.getElementById("btn-lib-cs-scan")?.addEventListener("click", () => {
       const payload = parseCsPetsFromTextOrHtml(this.elLibCsPasteInput.value);
       if (payload.pets.length === 0) {
         this.setCsCollectionStatus(
-          "No Chicken Smoothie pets found. Paste viewpet.php?id=… links, BBCode, or saved My Pets HTML.",
+          "No Chicken Smoothie pets found—try pasting pet links or [img] BBCode from your My Pets page.",
           true,
         );
         return;
@@ -822,7 +822,7 @@ class PiyosukeApp {
       }
       this.elLibCsHtmlInput.value = "";
       if (mergedPets.length === 0) {
-        this.setCsCollectionStatus("No Chicken Smoothie pets found in those HTML file(s).", true);
+        this.setCsCollectionStatus("No Chicken Smoothie pets found in that saved page.", true);
         return;
       }
       this.stageCsCollectionPayload({ owner, pets: mergedPets });
@@ -896,12 +896,19 @@ class PiyosukeApp {
     this.elCompanionHashBtn.addEventListener("click", () => this.toggleCopyHashFormat());
   }
 
+  private formatMergeToleranceLabel(tol: number): string {
+    if (tol <= 0.015) return "Exact";
+    if (tol <= 0.028) return "Normal";
+    if (tol <= 0.044) return "Simple";
+    return "Minimal";
+  }
+
   private toggleCopyHashFormat(): void {
     this.copyWithHash = !this.copyWithHash;
-    const label = this.copyWithHash ? "Format: #HEX" : "Format: HEX";
+    const label = this.copyWithHash ? "Copy as #HEX" : "Copy as HEX (no #)";
     this.elToggleHashBtn.textContent = label;
     this.elCompanionHashBtn.textContent = label;
-    this.showToast(this.copyWithHash ? "Copying hex with # prefix" : "Copying bare RRGGBB (no #)");
+    this.showToast(this.copyWithHash ? "Copied hex codes will include #" : "Copied hex codes won't include #");
   }
 
   private setMode(mode: AppMode): void {
@@ -943,7 +950,7 @@ class PiyosukeApp {
 
   private async pasteFromClipboard(): Promise<void> {
     if (!navigator.clipboard?.read) {
-      this.showToast("Press Cmd/Ctrl+V or use Open Image…");
+      this.showToast("Press Cmd/Ctrl+V or click Open Picture");
       return;
     }
     try {
@@ -970,16 +977,16 @@ class PiyosukeApp {
           }
         }
       }
-      this.showToast("No image or Chicken Smoothie URL found on clipboard");
+      this.showToast("No picture or Chicken Smoothie link found on your clipboard");
     } catch {
-      this.showToast("Clipboard blocked — press Cmd/Ctrl+V or tap Open Image…");
+      this.showToast("Press Cmd/Ctrl+V to paste, or click Open Picture");
     }
   }
 
   private async loadImageFromUrl(rawInput: string, target: "ref" | "wip"): Promise<void> {
     const parsed = parseImageInputUrl(rawInput);
     if (!parsed) {
-      this.setUrlStatus("Enter a valid https:// image URL or Chicken Smoothie [img]…[/img] BBCode.", true);
+      this.setUrlStatus("Paste a valid Chicken Smoothie pet link, image address, or [img] BBCode.", true);
       return;
     }
 
@@ -988,13 +995,13 @@ class PiyosukeApp {
       ? buildRelayFetchUrl(this.relayUrl!, parsed.url)
       : parsed.url;
     if (!fetchUrl) {
-      this.setUrlStatus("Configured relay URL is invalid. Check Relay… settings.", true);
+      this.setUrlStatus("Your custom link helper address looks invalid. Click Settings → Default.", true);
       return;
     }
 
     this.elUrlFetchBtn.disabled = true;
     this.elUrlFetchBtn.textContent = "Loading…";
-    this.setUrlStatus(useRelay ? "Fetching via Chicken Smoothie relay…" : "Fetching image…");
+    this.setUrlStatus("Loading picture from Chicken Smoothie…");
 
     try {
       let res: Response;
@@ -1004,15 +1011,15 @@ class PiyosukeApp {
         if (parsed.isCsHost && !this.relayUrl) {
           this.elRelayConfigRow.classList.remove("hidden");
           this.setUrlStatus(
-            "Chicken Smoothie blocks direct browser fetches (CORS). Copy the image and tap Paste, install the iPad Shortcut (Help), or enter your Cloudflare Relay URL above.",
+            "Couldn't load directly from Chicken Smoothie—click Settings → Default, or copy the picture and tap Paste.",
             true,
           );
           return;
         }
         this.setUrlStatus(
           useRelay
-            ? "Could not reach relay Worker — check the Relay URL and that it allows this origin."
-            : "Browser blocked fetching this URL (CORS). Copy the image and tap Paste instead.",
+            ? "Couldn't load that Chicken Smoothie link right now. Copy the picture and tap Paste instead."
+            : "That site didn't let the browser open the image directly. Copy the picture and tap Paste instead.",
           true,
         );
         return;
@@ -1026,14 +1033,14 @@ class PiyosukeApp {
         } catch {
           // Response body was not JSON
         }
-        this.setUrlStatus(`Could not load URL: ${serverError}`, true);
+        this.setUrlStatus(`Couldn't load that picture (${serverError}).`, true);
         return;
       }
 
       const contentType = res.headers.get("content-type") ?? "";
       if (contentType && !contentType.toLowerCase().startsWith("image/")) {
         this.setUrlStatus(
-          "That link returned a webpage (or login-gated page), not an image. Long-press the artwork and Copy → Paste instead.",
+          "That link opened a webpage (or a private page) instead of a picture. Copy the image and tap Paste instead!",
           true,
         );
         return;
@@ -1049,7 +1056,7 @@ class PiyosukeApp {
       this.setUrlLoaderOpen(false);
     } finally {
       this.elUrlFetchBtn.disabled = false;
-      this.elUrlFetchBtn.textContent = "Fetch";
+      this.elUrlFetchBtn.textContent = "Load";
     }
   }
 
@@ -1202,7 +1209,7 @@ class PiyosukeApp {
       if (this.wipImage) this.runComparison();
       this.syncCanvasImage();
       this.renderAll();
-      this.showToast("Loaded demo character reference");
+      this.showToast("Loaded sample pet");
     } else {
       if (!this.refImage && !this.hasActivePalette()) {
         this.loadDemo(false);
@@ -1222,7 +1229,7 @@ class PiyosukeApp {
       this.runComparison();
       this.syncCanvasImage();
       this.renderAll();
-      this.showToast("Loaded demo WIP with intentional color drift");
+      this.showToast("Loaded sample WIP with a couple off-color spots");
     }
   }
 
@@ -1379,7 +1386,7 @@ class PiyosukeApp {
     this.elPeekRefBtn.classList.toggle("btn-active", showingRefInCompare);
     this.elCompareRefBanner.classList.toggle("hidden", !showingRefInCompare);
     if (showingRefInCompare) {
-      this.elCompareRefBannerText.textContent = this.peekRefLabel || "Viewing Reference Artwork";
+      this.elCompareRefBannerText.textContent = this.peekRefLabel || "Viewing Original Ref";
     }
 
     if (active) {
@@ -1387,29 +1394,29 @@ class PiyosukeApp {
       this.inspector.setImage(active.rgba, active.width, active.height);
       this.inspector.setRoi(activeRoi);
       this.elCanvasTitle.textContent = showingRefInCompare
-        ? `Reference Peek — ${active.name}`
+        ? `Original Ref — ${active.name}`
         : isCompare
-          ? `WIP Canvas — ${active.name}`
-          : `Reference — ${active.name}`;
+          ? `Your WIP — ${active.name}`
+          : active.name;
       const zoomHint = this.loupeMode
-        ? "Loupe active: drag to sample"
+        ? "Eyedropper on: drag to pick a color"
         : this.cropMode
-          ? "Drag box around character"
-          : "Tap to sample · Scroll/pinch to pan";
+          ? "Drag a box around your pet or character"
+          : "Tap to copy a color · Scroll or pinch to zoom";
       this.elCanvasFooterInfo.textContent = `${active.width}×${active.height}px · ${zoomHint}`;
       this.syncCanvasOverlay();
     } else {
       this.inspector.clearImage();
       this.inspector.setRoi(null);
       this.elDropzone.classList.remove("hidden");
-      this.elDropzoneTitle.textContent = isCompare ? "Load your new WIP canvas" : "Load a character reference";
+      this.elDropzoneTitle.textContent = isCompare ? "Load your Oekaki WIP" : "Pick a pet or character ref";
       this.elDropzoneDesc.textContent = isCompare
-        ? "Drop, paste, or pick a screenshot of your new Oekaki canvas to spot off-palette drift and missing swatches."
-        : "Drop, paste, or pick an existing artwork to extract exact flat hex codes & gradients for ChickenPaint Oekaki.";
-      this.elLoadDemoBtn.textContent = isCompare ? "Try Demo WIP" : "Try Demo Character";
+        ? "Drop, paste, or open a screenshot of your Oekaki drawing to spot off-color spots or missed swatches."
+        : "Drop, paste, or open any artwork to grab its exact colors and gradients for Oekaki.";
+      this.elLoadDemoBtn.textContent = isCompare ? "Try Sample WIP" : "Try Sample Pet";
       this.elLoadAcoBtn.classList.toggle("hidden", isCompare);
-      this.elCanvasTitle.textContent = isCompare ? "WIP Canvas (Compare Mode)" : "Reference Artwork";
-      this.elCanvasFooterInfo.textContent = "Drop, paste, or choose a PNG/JPG/WebP";
+      this.elCanvasTitle.textContent = isCompare ? "Your Oekaki WIP" : "Pet / Character Ref";
+      this.elCanvasFooterInfo.textContent = "Drop, paste, or open a pet or ref picture";
     }
   }
 
@@ -1470,9 +1477,11 @@ class PiyosukeApp {
       if (!match) return;
       const copied = this.formatHexForCopy(match.hex);
       const kindTag = match.source === "gradient" ? " gradient" : "";
+      const closeness =
+        match.deltaE <= 0.02 ? "exact match" : match.deltaE <= 0.055 ? "close shade" : "different shade";
       void this.copyText(
         copied,
-        `WIP ${sample.hex} → Copied closest${kindTag} ref ${copied} (ΔE ${match.deltaE.toFixed(3)})`,
+        `WIP ${sample.hex} → Copied closest${kindTag} ref color ${copied} (${closeness})`,
       );
       return;
     }
@@ -1553,7 +1562,7 @@ class PiyosukeApp {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.showToast(`Downloaded ${colors.length} swatches (.aco for ChickenPaint)`);
+    this.showToast(`Saved ${colors.length} Oekaki swatches (.aco)`);
   }
 
   private copyHexExport(): void {
@@ -1570,7 +1579,7 @@ class PiyosukeApp {
       .filter((g) => g.included)
       .map((g) => ({ stops: g.stops.map((s) => s.rgb), label: g.label }));
     if (flat.length === 0 && grads.length === 0) return;
-    void this.copyText(formatChickenSmoothieBBCode(flat, grads), "Copied Chicken Smoothie BBCode palette");
+    void this.copyText(formatChickenSmoothieBBCode(flat, grads), "Copied Chicken Smoothie Forum BBCode");
   }
 
   private async copyText(text: string, message: string): Promise<void> {
@@ -1636,7 +1645,7 @@ class PiyosukeApp {
     const exportCount = colors.length;
     this.elExportAcoBtn.disabled = exportCount === 0;
     this.elExportAcoBtn.textContent =
-      exportCount > 0 ? `Download .aco (${exportCount})` : "Download .aco";
+      exportCount > 0 ? `Save for Oekaki (${exportCount})` : "Save for Oekaki (.aco)";
     this.elSaveCharBtn.disabled = exportCount === 0;
     this.elCopyHexBtn.disabled = exportCount === 0;
     this.elCopyBbBtn.disabled = exportCount === 0;
@@ -1650,11 +1659,11 @@ class PiyosukeApp {
       this.elActiveCharPill.classList.remove("hidden");
       this.elActiveCharPill.innerHTML = "";
       const txt = document.createElement("span");
-      txt.textContent = `Library: ${activeSaved.name}${activeSaved.tags.length ? ` · ${activeSaved.tags.join(", ")}` : ""}`;
+      txt.textContent = `Saved: ${activeSaved.name}${activeSaved.tags.length ? ` · ${activeSaved.tags.join(", ")}` : ""}`;
       const compBtn = document.createElement("button");
       compBtn.type = "button";
       compBtn.className = "btn btn-xs";
-      compBtn.textContent = "Companion";
+      compBtn.textContent = "Color Bar";
       compBtn.addEventListener("click", () => this.setMode("companion"));
       this.elActiveCharPill.append(txt, compBtn);
     } else {
@@ -1688,7 +1697,7 @@ class PiyosukeApp {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.style.gridColumn = "1 / -1";
-      p.textContent = "Load a reference image (or Try Demo) to extract exact hex swatches.";
+      p.textContent = "Open a pet or character ref (or click Try Sample Pet) to pull its colors.";
       this.elSwatchGrid.appendChild(p);
     } else {
       this.swatches.forEach((sw, idx) => {
@@ -1909,16 +1918,15 @@ class PiyosukeApp {
         ctrl.className = "gradient-controls";
 
         const info = document.createElement("span");
-        const spaceTag = gr.interpSpace === "srgb" ? "sRGB" : "OKLab";
         info.textContent =
           gr.kind === "radial"
-            ? `Radial · ${(gr.coverage * 100).toFixed(1)}% · ${spaceTag}`
-            : `Linear ${gr.angleDeg}° · ${(gr.coverage * 100).toFixed(1)}% · ${spaceTag}`;
+            ? `Radial · ${Math.max(1, Math.round(gr.coverage * 100))}%`
+            : `Linear · ${Math.max(1, Math.round(gr.coverage * 100))}%`;
 
         const stepPills = document.createElement("div");
         stepPills.className = "step-pills";
         const stepOptions: Array<{ label: string; value: number }> = [
-          { label: "Stops", value: 0 },
+          { label: "Key", value: 0 },
           { label: "3", value: 3 },
           { label: "5", value: 5 },
           { label: "7", value: 7 },
@@ -1928,7 +1936,7 @@ class PiyosukeApp {
           b.type = "button";
           b.className = "step-pill" + (gr.rampSteps === opt.value ? " active" : "");
           b.textContent = opt.label;
-          b.title = opt.value === 0 ? "Export exact stops only" : `Sample ${opt.value} ramp swatches into .aco`;
+          b.title = opt.value === 0 ? "Save only the main gradient colors" : `Save ${opt.value} smooth blend steps for Oekaki`;
           b.addEventListener("click", () => {
             gr.rampSteps = opt.value;
             this.renderExportBar();
@@ -1959,7 +1967,7 @@ class PiyosukeApp {
         const incBtn = document.createElement("button");
         incBtn.type = "button";
         incBtn.className = "btn btn-xs" + (gr.included ? " btn-active" : "");
-        incBtn.textContent = gr.included ? "In .aco" : "Excluded";
+        incBtn.textContent = gr.included ? "Included" : "Skipped";
         incBtn.addEventListener("click", () => {
           gr.included = !gr.included;
           this.onPaletteMutated();
@@ -1990,16 +1998,16 @@ class PiyosukeApp {
       const wsOpt = document.createElement("option");
       wsOpt.value = "__workspace__";
       wsOpt.textContent = this.activeCharacterId
-        ? "Current workspace"
+        ? "Current palette"
         : this.refImage
-          ? `Workspace (${this.refImage.name})`
-          : "Choose saved character…";
+          ? `Open Ref (${this.refImage.name})`
+          : "Pick a saved pet…";
       sel.appendChild(wsOpt);
 
       for (const c of this.library) {
         const opt = document.createElement("option");
         opt.value = c.id;
-        opt.textContent = `${c.name} (${collectCharacterAcoColors(c).length} swatches)`;
+        opt.textContent = `${c.name} (${collectCharacterAcoColors(c).length} colors)`;
         if (c.id === this.activeCharacterId) opt.selected = true;
         sel.appendChild(opt);
       }
@@ -2018,7 +2026,7 @@ class PiyosukeApp {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Load a reference artwork, import an .aco palette, or pick a saved character from your Library above to compare your WIP.";
+        "Open a pet ref in Palette, import an .aco file, or pick one of your saved pets above to check your WIP.";
       this.elCompareBody.appendChild(p);
       return;
     }
@@ -2032,13 +2040,13 @@ class PiyosukeApp {
     const loadWipBtn = document.createElement("button");
     loadWipBtn.type = "button";
     loadWipBtn.className = "btn btn-primary btn-xs";
-    loadWipBtn.textContent = this.wipImage ? "Load Different WIP…" : "Load WIP Screenshot…";
+    loadWipBtn.textContent = this.wipImage ? "Open Another WIP…" : "Open WIP Screenshot…";
     loadWipBtn.addEventListener("click", () => this.elWipFileInput.click());
 
     const demoWipBtn = document.createElement("button");
     demoWipBtn.type = "button";
     demoWipBtn.className = "btn btn-xs";
-    demoWipBtn.textContent = "Try Demo WIP";
+    demoWipBtn.textContent = "Try Sample WIP";
     demoWipBtn.addEventListener("click", () => this.loadDemo(true));
 
     leftBtns.append(loadWipBtn, demoWipBtn);
@@ -2071,8 +2079,8 @@ class PiyosukeApp {
       this.renderComparePanel();
     });
     const bgSpan = document.createElement("span");
-    bgSpan.textContent = "Ignore canvas BG";
-    bgToggle.title = "Ignore dominant white/neutral border canvas background not in your active palette";
+    bgSpan.textContent = "Ignore background";
+    bgToggle.title = "Ignore white or neutral canvas background around your drawing";
     bgToggle.append(bgChk, bgSpan);
 
     actions.append(leftBtns, bgToggle);
@@ -2082,7 +2090,7 @@ class PiyosukeApp {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Drop, paste, or choose a screenshot of your new Oekaki canvas to check for off-palette colors and missing swatches.";
+        "Drop, paste, or open a screenshot of your Oekaki drawing to spot off-color spots or missed colors.";
       this.elCompareBody.appendChild(p);
       return;
     }
@@ -2096,17 +2104,17 @@ class PiyosukeApp {
     stats.className = "compare-summary";
     const matchCls = matchPct >= 92 ? "good" : matchPct >= 75 ? "warn" : "bad";
     stats.innerHTML = `
-      <div class="stat-box"><div class="stat-val ${matchCls}">${matchPct}%</div><div class="stat-lbl">On-Palette</div></div>
-      <div class="stat-box"><div class="stat-val">${usedCount}/${activeSwatches.length}</div><div class="stat-lbl">Swatches Used</div></div>
-      <div class="stat-box"><div class="stat-val ${cmp.driftedColors.length > 0 ? "warn" : "good"}">${cmp.driftedColors.length}</div><div class="stat-lbl">Drifted Colors</div></div>
+      <div class="stat-box"><div class="stat-val ${matchCls}">${matchPct}%</div><div class="stat-lbl">Matching</div></div>
+      <div class="stat-box"><div class="stat-val">${usedCount}/${activeSwatches.length}</div><div class="stat-lbl">Colors Used</div></div>
+      <div class="stat-box"><div class="stat-val ${cmp.driftedColors.length > 0 ? "warn" : "good"}">${cmp.driftedColors.length}</div><div class="stat-lbl">Off-Color</div></div>
     `;
     this.elCompareBody.appendChild(stats);
 
     // Reference swatch coverage checklist (tapping copies hex AND locates on reference when available)
     const covTitle = document.createElement("div");
     covTitle.className = "panel-header";
-    covTitle.innerHTML = `<span class="panel-title">Reference Swatch Checklist</span>${
-      this.refImage ? `<span style="font-size:11px;color:var(--muted)">Tap to copy &amp; locate on ref</span>` : ""
+    covTitle.innerHTML = `<span class="panel-title">Ref Color Checklist</span>${
+      this.refImage ? `<span style="font-size:11px;color:var(--muted)">Tap to copy &amp; see on ref</span>` : ""
     }`;
     this.elCompareBody.appendChild(covTitle);
 
@@ -2141,7 +2149,7 @@ class PiyosukeApp {
     // Off-palette drifted colors
     const driftTitle = document.createElement("div");
     driftTitle.className = "panel-header";
-    driftTitle.innerHTML = `<span class="panel-title">Off-Palette / Drifted Colors</span>`;
+    driftTitle.innerHTML = `<span class="panel-title">Colors Looking Slightly Off</span>`;
     this.elCompareBody.appendChild(driftTitle);
 
     const driftList = document.createElement("div");
@@ -2151,7 +2159,7 @@ class PiyosukeApp {
     if (cmp.driftedColors.length === 0) {
       const ok = document.createElement("p");
       ok.className = "empty-note";
-      ok.textContent = "All WIP regions match the active reference palette within tolerance.";
+      ok.textContent = "Spot on! Every colored area matches your ref palette.";
       driftList.appendChild(ok);
     } else {
       for (const d of cmp.driftedColors) {
@@ -2161,10 +2169,10 @@ class PiyosukeApp {
         const pair = document.createElement("div");
         pair.className = "drift-pair";
         pair.innerHTML = `
-          <span class="drift-chip" style="background:${d.foundHex}" title="Found in WIP"></span>
+          <span class="drift-chip" style="background:${d.foundHex}" title="In your WIP"></span>
           <span>${d.foundHex}</span>
           <span class="stop-arrow">→</span>
-          <span class="drift-chip" style="background:${d.closestRefHex}" title="Closest active reference"></span>
+          <span class="drift-chip" style="background:${d.closestRefHex}" title="Exact ref color"></span>
           <span>${d.closestRefHex}</span>
         `;
 
@@ -2173,9 +2181,9 @@ class PiyosukeApp {
         fixBtn.type = "button";
         fixBtn.className = "btn btn-soft btn-xs";
         fixBtn.textContent = `Copy ${copiedRef}`;
-        fixBtn.title = `ΔE ${d.deltaE.toFixed(3)} · ${(d.coverage * 100).toFixed(1)}% of checked area`;
+        fixBtn.title = `${(d.coverage * 100).toFixed(1)}% of your drawing`;
         fixBtn.addEventListener("click", () =>
-          void this.copyText(copiedRef, `Copied exact reference ${copiedRef}`),
+          void this.copyText(copiedRef, `Copied exact ref color ${copiedRef}`),
         );
 
         row.append(pair, fixBtn);
@@ -2278,7 +2286,7 @@ class PiyosukeApp {
     this.library = await this.libraryDb.listCharacters();
     this.elSaveCharPanel.classList.add("hidden");
     this.renderAll();
-    this.showToast(existing ? `Updated “${saved.name}” in Library` : `Saved “${saved.name}” to Library`);
+    this.showToast(existing ? `Updated “${saved.name}” in My Pets` : `Saved “${saved.name}” to My Pets`);
   }
 
   private async loadSavedCharacter(char: SavedCharacter, nextMode: AppMode): Promise<void> {
@@ -2286,7 +2294,7 @@ class PiyosukeApp {
     this.activeSourceUrl = char.sourceUrl;
     this.mergeTolerance = char.mergeTolerance;
     this.elTolSlider.value = String(Math.round(char.mergeTolerance * 1000));
-    this.elTolLabel.textContent = char.mergeTolerance.toFixed(3);
+    this.elTolLabel.textContent = this.formatMergeToleranceLabel(char.mergeTolerance);
     this.swatches = structuredClone(char.swatches);
     this.gradients = structuredClone(char.gradients);
     this.extraction = null;
@@ -2629,7 +2637,7 @@ class PiyosukeApp {
     if (this.csCollectionRunning) return;
     if (!this.relayUrl) {
       this.setCsCollectionStatus(
-        "Built-in image relay is disabled. Re-enable it under Extract → Load CS URL → Relay… → Default.",
+        "The CS link helper is turned off. Re-enable it under Palette → CS Link → Settings → Default.",
         true,
       );
       return;
@@ -2837,19 +2845,19 @@ class PiyosukeApp {
 
     if (imported === 0 && failed > 0 && !this.relayUrl) {
       this.elLibBatchUrlStatus.textContent =
-        "Chicken Smoothie blocked direct fetches (CORS). Configure your Cloudflare Relay URL under Extract → Load URL → Relay… first.";
+        "Turn the CS link helper back on under Palette → CS Link → Settings → Default first.";
     } else {
       this.elLibBatchUrlStatus.textContent =
         failed > 0
-          ? `Imported ${imported}/${urls.length} (${failed} failed or blocked by CORS/login).`
-          : `Imported all ${imported} characters into Library.`;
+          ? `Imported ${imported}/${urls.length} (${failed} couldn't load or were private).`
+          : `Imported all ${imported} pets into My Pets!`;
       if (imported > 0) this.elLibBatchUrlTextarea.value = "";
     }
   }
 
   private exportLibraryJson(): void {
     if (this.library.length === 0) {
-      this.showToast("Library is empty — save a character first");
+      this.showToast("Save a pet or character first before making a backup");
       return;
     }
     const json = serializeLibraryBundle(this.library);
@@ -2858,12 +2866,12 @@ class PiyosukeApp {
     const a = document.createElement("a");
     const day = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `piyosuke-library-${day}.piyosuke.json`;
+    a.download = `piyosuke-my-pets-${day}.piyosuke.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.showToast(`Backed up ${this.library.length} characters (.piyosuke.json)`);
+    this.showToast(`Saved backup of ${this.library.length} pets`);
   }
 
   private async importLibraryJsonFile(file: File): Promise<void> {
@@ -2873,10 +2881,10 @@ class PiyosukeApp {
       await this.libraryDb.saveManyCharacters(merged);
       this.library = await this.libraryDb.listCharacters();
       this.renderAll();
-      this.showToast(`Restored Library: ${added} added, ${updated} updated`);
+      this.showToast(`Loaded backup: ${added} added, ${updated} updated`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Invalid backup file";
-      this.showToast(`Restore failed: ${msg}`);
+      this.showToast(`Couldn't load backup: ${msg}`);
     }
   }
 
@@ -2943,7 +2951,7 @@ class PiyosukeApp {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    this.showToast(`Saved Palette Card PNG for “${title}”`);
+    this.showToast(`Saved Color Sheet Image for “${title}”`);
   }
 
   private renderLibraryView(): void {
@@ -2988,8 +2996,8 @@ class PiyosukeApp {
       p.style.gridColumn = "1 / -1";
       p.textContent =
         this.library.length === 0
-          ? "No saved characters yet. Extract a palette and tap “Save to Library”, or tap “+ Batch Images / .aco” to import a whole folder."
-          : "No characters match your search or tag filter.";
+          ? "No saved pets yet! Click “+ Import My CS Pets” above, or open a ref in Palette and click Save."
+          : "No pets match that search or group.";
       this.elLibGrid.appendChild(p);
       return;
     }
@@ -3041,7 +3049,7 @@ class PiyosukeApp {
       const subEl = document.createElement("div");
       subEl.className = "lib-card-sub";
       const gradCount = char.gradients.filter((g) => g.included).length;
-      subEl.textContent = `${activeColors.length} swatches${gradCount > 0 ? ` · ${gradCount} grad` : ""}`;
+      subEl.textContent = `${activeColors.length} colors${gradCount > 0 ? ` · ${gradCount} gradient${gradCount === 1 ? "" : "s"}` : ""}`;
       meta.append(nameEl, subEl);
 
       if (char.tags.length > 0) {
@@ -3088,14 +3096,14 @@ class PiyosukeApp {
       const acoBtn = document.createElement("button");
       acoBtn.type = "button";
       acoBtn.className = "btn btn-xs btn-soft";
-      acoBtn.textContent = ".aco";
-      acoBtn.title = "Download ChickenPaint .aco directly";
+      acoBtn.textContent = "Oekaki .aco";
+      acoBtn.title = "Save swatch file for Chicken Smoothie Oekaki";
       acoBtn.addEventListener("click", () => this.downloadCharacterAco(char));
 
       const compBtn = document.createElement("button");
       compBtn.type = "button";
       compBtn.className = "btn btn-xs";
-      compBtn.textContent = "Companion";
+      compBtn.textContent = "Color Bar";
       compBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "companion"));
 
       const moreDetails = document.createElement("details");
@@ -3103,28 +3111,28 @@ class PiyosukeApp {
       const moreSummary = document.createElement("summary");
       moreSummary.className = "btn btn-xs";
       moreSummary.textContent = "⋯";
-      moreSummary.title = "More actions";
+      moreSummary.title = "More options";
       const moreList = document.createElement("div");
       moreList.className = "pop-menu-list";
 
       const cmpBtn = document.createElement("button");
       cmpBtn.type = "button";
       cmpBtn.className = "pop-menu-item";
-      cmpBtn.textContent = "Compare WIP";
+      cmpBtn.textContent = "Check WIP";
       cmpBtn.addEventListener("click", () => void this.loadSavedCharacter(char, "compare"));
 
       const dupBtn = document.createElement("button");
       dupBtn.type = "button";
       dupBtn.className = "pop-menu-item";
-      dupBtn.textContent = "Duplicate";
-      dupBtn.title = "Duplicate character (e.g. alternate outfit/form)";
+      dupBtn.textContent = "Make Copy";
+      dupBtn.title = "Make a copy (great for outfits or alt forms)";
       dupBtn.addEventListener("click", () => void this.duplicateSavedCharacter(char));
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "pop-menu-item danger";
       delBtn.textContent = "Delete";
-      delBtn.title = "Delete from Library (Undo available)";
+      delBtn.title = "Delete from My Pets (you can Undo)";
       delBtn.addEventListener("click", () => void this.deleteSavedCharacter(char));
 
       moreList.append(cmpBtn, dupBtn, delBtn);
@@ -3182,7 +3190,7 @@ class PiyosukeApp {
       const p = document.createElement("p");
       p.className = "empty-note";
       p.textContent =
-        "Load a reference in Extract Palette or pick a saved character above for one-tap hex copying beside Oekaki.";
+        "Open a pet in Palette or pick a saved pet above—then tap any color to copy its hex code while drawing in Oekaki!";
       this.elCompanionBody.appendChild(p);
       return;
     }

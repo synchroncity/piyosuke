@@ -155,7 +155,7 @@ export function renderPaletteCardCanvas(
   ctx.textBaseline = "top";
   ctx.fillText(input.title || "Character Palette", layout.padding, layout.padding);
 
-  const meta = `${activeSwatches.length} flat swatches${
+  const meta = `${activeSwatches.length} colors${
     activeGradients.length > 0 ? ` · ${activeGradients.length} gradients` : ""
   }`;
   ctx.fillStyle = muted;

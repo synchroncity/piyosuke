@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Piyosuke" />
-    <title>Piyosuke — Chicken Smoothie Oekaki Palette &amp; Gradient Studio</title>
+    <title>Piyosuke — Chicken Smoothie Pet &amp; Oekaki Color Picker</title>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -33,24 +33,24 @@
 
         <div class="mode-tabs" role="tablist" aria-label="Workspace mode">
           <button type="button" id="tab-extract" class="mode-tab active" role="tab" aria-selected="true">
-            Extract
+            Palette
           </button>
           <button type="button" id="tab-compare" class="mode-tab" role="tab" aria-selected="false">
-            Compare
+            Check WIP
           </button>
           <button type="button" id="tab-library" class="mode-tab" role="tab" aria-selected="false">
-            Library <span id="library-count-badge" class="tab-badge">0</span>
+            My Pets <span id="library-count-badge" class="tab-badge">0</span>
           </button>
           <button type="button" id="tab-companion" class="mode-tab" role="tab" aria-selected="false">
-            Companion
+            Color Bar
           </button>
         </div>
 
         <div class="topbar-actions">
-          <button type="button" id="btn-help" class="btn btn-xs" title="Help, Oekaki Guide & Getting Started on Chicken Smoothie">
+          <button type="button" id="btn-help" class="btn btn-xs" title="Help & Chicken Smoothie Oekaki Guide">
             Help
           </button>
-          <button type="button" id="btn-theme" class="btn btn-xs btn-icon" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+          <button type="button" id="btn-theme" class="btn btn-xs btn-icon" title="Switch light or dark theme" aria-label="Switch light or dark theme">
             ☾
           </button>
         </div>
@@ -60,32 +60,32 @@
         <!-- Left column: Reference / WIP Canvas Inspector -->
         <section id="canvas-panel" class="panel canvas-panel is-empty" aria-label="Artwork inspector">
           <div class="panel-header canvas-header">
-            <span id="canvas-title" class="panel-title">Reference Artwork</span>
+            <span id="canvas-title" class="panel-title">Pet / Character Ref</span>
             <div class="toolbar-row">
               <button type="button" id="btn-replace-image" class="btn btn-xs">Open…</button>
-              <button type="button" id="btn-toolbar-paste" class="btn btn-xs" title="Paste image or Chicken Smoothie URL from clipboard">
+              <button type="button" id="btn-toolbar-paste" class="btn btn-xs" title="Paste a picture or Chicken Smoothie link">
                 Paste
               </button>
-              <button type="button" id="btn-toolbar-url" class="btn btn-xs" title="Load a Chicken Smoothie image URL or [img] BBCode">
-                CS URL
+              <button type="button" id="btn-toolbar-url" class="btn btn-xs" title="Load a pet or Oekaki from a Chicken Smoothie link or BBCode">
+                CS Link
               </button>
-              <button type="button" id="btn-loupe" class="btn btn-xs" title="Drag/touch 9×9 pixel loupe to sample exact full-res hex">
-                Loupe
+              <button type="button" id="btn-loupe" class="btn btn-xs" title="Zoomed eyedropper to pick any exact color">
+                Eyedropper
               </button>
-              <button type="button" id="btn-crop-roi" class="btn btn-xs hidden" title="Drag box around one character (on litter/ref sheet or Oekaki screenshot)">
+              <button type="button" id="btn-crop-roi" class="btn btn-xs hidden" title="Box just one pet or character (great for litter images or ref sheets)">
                 Crop
               </button>
-              <button type="button" id="btn-clear-crop" class="btn btn-xs btn-soft hidden" title="Reset crop to full image">
+              <button type="button" id="btn-clear-crop" class="btn btn-xs btn-soft hidden" title="Show the full picture again">
                 Reset Crop
               </button>
-              <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Toggle between WIP canvas and Reference artwork">
-                Peek Ref
+              <button type="button" id="btn-peek-ref" class="btn btn-xs hidden" title="Switch between your WIP and the original ref">
+                Show Ref
               </button>
-              <button type="button" id="btn-heatmap" class="btn btn-xs btn-active hidden" title="Toggle drift heatmap overlay">
-                Drift Map
+              <button type="button" id="btn-heatmap" class="btn btn-xs btn-active hidden" title="Highlight spots where colors look off">
+                Show Diffs
               </button>
               <button type="button" id="btn-clear-highlight" class="btn btn-xs btn-soft hidden">
-                Clear Mask
+                Show All
               </button>
             </div>
           </div>
@@ -97,11 +97,11 @@
               <button type="button" class="seg-btn" data-zoom="2">2×</button>
               <button type="button" class="seg-btn" data-zoom="4">4×</button>
             </div>
-            <div class="seg-group" aria-label="Canvas backdrop">
-              <button type="button" class="seg-btn btn-active" data-backdrop="checker" title="Transparency checkerboard">Grid</button>
-              <button type="button" class="seg-btn" data-backdrop="gray" title="Neutral 50% gray for color accuracy">Gray</button>
-              <button type="button" class="seg-btn" data-backdrop="dark" title="Dark backdrop">Dark</button>
-              <button type="button" class="seg-btn" data-backdrop="light" title="Light paper backdrop">Light</button>
+            <div class="seg-group" aria-label="Background">
+              <button type="button" class="seg-btn btn-active" data-backdrop="checker" title="Transparent checkered background">Clear</button>
+              <button type="button" class="seg-btn" data-backdrop="gray" title="Neutral gray background">Gray</button>
+              <button type="button" class="seg-btn" data-backdrop="dark" title="Dark background">Dark</button>
+              <button type="button" class="seg-btn" data-backdrop="light" title="White paper background">Light</button>
             </div>
           </div>
 
@@ -115,14 +115,14 @@
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="Paste Chicken Smoothie image URL or [img]…[/img] BBCode"
-                aria-label="Chicken Smoothie image URL or BBCode"
+                placeholder="Paste a Chicken Smoothie pet link, image address, or [img] BBCode"
+                aria-label="Chicken Smoothie link or BBCode"
               />
-              <button type="submit" id="btn-url-fetch" class="btn btn-xs btn-primary">Fetch</button>
-              <button type="button" id="btn-relay-toggle" class="btn btn-xs" title="Configure Cloudflare Worker CORS relay URL">
-                Relay…
+              <button type="submit" id="btn-url-fetch" class="btn btn-xs btn-primary">Load</button>
+              <button type="button" id="btn-relay-toggle" class="btn btn-xs" title="Advanced image connection settings">
+                Settings
               </button>
-              <button type="button" id="btn-url-close" class="btn btn-xs" aria-label="Close URL loader">×</button>
+              <button type="button" id="btn-url-close" class="btn btn-xs" aria-label="Close CS link box">×</button>
             </form>
             <div id="relay-config-row" class="url-loader-row hidden">
               <input
@@ -132,8 +132,8 @@
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="Relay Worker URL (e.g. https://piyosuke-cs-relay.you.workers.dev)"
-                aria-label="Cloudflare Worker relay URL"
+                placeholder="Custom image helper link (leave blank for built-in default)"
+                aria-label="Custom image helper link"
               />
               <button type="button" id="btn-relay-save" class="btn btn-xs">Save</button>
               <button type="button" id="btn-relay-clear" class="btn btn-xs">Default</button>
@@ -142,62 +142,62 @@
           </div>
 
           <div id="shortcut-paste-banner" class="shortcut-paste-banner hidden">
-            <span>Image copied by iPad Shortcut — tap to load into Piyosuke</span>
+            <span>Picture ready from your iPad Shortcut!</span>
             <div class="toolbar-row">
-              <button type="button" id="btn-shortcut-paste" class="btn btn-xs btn-primary">Tap to Load Image</button>
+              <button type="button" id="btn-shortcut-paste" class="btn btn-xs btn-primary">Tap to Load Picture</button>
               <button type="button" id="btn-shortcut-dismiss" class="btn btn-xs" aria-label="Dismiss shortcut banner">×</button>
             </div>
           </div>
 
           <div id="compare-ref-banner" class="compare-ref-banner hidden">
-            <span id="compare-ref-banner-text">Viewing Reference Artwork</span>
+            <span id="compare-ref-banner-text">Viewing Original Ref</span>
             <button type="button" id="btn-back-to-wip" class="btn btn-xs">Back to WIP</button>
           </div>
 
           <div id="canvas-viewport" class="canvas-viewport">
             <div id="dropzone" class="dropzone">
-              <h2 id="dropzone-title">Load a character reference</h2>
+              <h2 id="dropzone-title">Pick a pet or character ref</h2>
               <p id="dropzone-desc">
-                Drop, paste, or pick an existing artwork to extract exact flat hex codes &amp; gradients for ChickenPaint Oekaki.
+                Drop, paste, or open any artwork to grab its exact colors and gradients for Oekaki.
               </p>
               <div class="dropzone-actions">
-                <button type="button" id="btn-choose-file" class="btn btn-primary">Choose Image</button>
+                <button type="button" id="btn-choose-file" class="btn btn-primary">Open Picture</button>
                 <button type="button" id="btn-paste-image" class="btn">Paste</button>
-                <button type="button" id="btn-dropzone-url" class="btn">Load CS URL</button>
-                <button type="button" id="btn-load-demo" class="btn btn-soft">Try Demo</button>
+                <button type="button" id="btn-dropzone-url" class="btn">From CS Link</button>
+                <button type="button" id="btn-load-demo" class="btn btn-soft">Try Sample Pet</button>
               </div>
               <div class="dropzone-alt">
-                or drop a PNG/JPG/WebP, or
-                <button type="button" id="btn-load-aco" class="link-btn">import an existing .aco</button>
+                or drop any picture here, or
+                <button type="button" id="btn-load-aco" class="link-btn">open a saved swatch file (.aco)</button>
               </div>
             </div>
           </div>
 
           <div class="canvas-footer">
-            <span id="canvas-footer-info">Drop, paste, or choose a PNG/JPG/WebP</span>
+            <span id="canvas-footer-info">Drop, paste, or open a pet or ref picture</span>
             <span id="live-sample" class="live-sample-pill"></span>
           </div>
         </section>
 
         <!-- Right column: Extract Palette Rail -->
         <div id="rail-extract" class="rail">
-          <section class="panel export-card" aria-label="Export to ChickenPaint">
+          <section class="panel export-card" aria-label="Save colors for Oekaki">
             <div class="export-primary-row">
               <button type="button" id="btn-export-aco" class="btn btn-primary" disabled>
-                Download .aco
+                Save for Oekaki (.aco)
               </button>
-              <button type="button" id="btn-save-character" class="btn btn-soft" disabled title="Save curated palette to your local Library">
+              <button type="button" id="btn-save-character" class="btn btn-soft" disabled title="Save this palette to My Pets on this device">
                 Save
               </button>
               <details class="pop-menu">
-                <summary class="btn" aria-label="More export options">More ▾</summary>
+                <summary class="btn" aria-label="More save and copy options">More ▾</summary>
                 <div class="pop-menu-list">
-                  <button type="button" id="btn-copy-hex" class="pop-menu-item" disabled>Copy Hex List</button>
-                  <button type="button" id="btn-copy-bbcode" class="pop-menu-item" disabled>Copy CS BBCode</button>
-                  <button type="button" id="btn-export-card" class="pop-menu-item" disabled>Palette Card PNG</button>
+                  <button type="button" id="btn-copy-hex" class="pop-menu-item" disabled>Copy All Hex Codes</button>
+                  <button type="button" id="btn-copy-bbcode" class="pop-menu-item" disabled>Copy Forum BBCode</button>
+                  <button type="button" id="btn-export-card" class="pop-menu-item" disabled>Save Color Sheet Image</button>
                   <div class="pop-menu-sep"></div>
-                  <button type="button" id="btn-toggle-hash" class="pop-menu-item" title="Toggle # prefix when copying hex codes">
-                    Format: #HEX
+                  <button type="button" id="btn-toggle-hash" class="pop-menu-item" title="Choose whether copied hex codes start with #">
+                    Copy as #HEX
                   </button>
                 </div>
               </details>
@@ -209,8 +209,8 @@
                   class="url-loader-input"
                   type="text"
                   maxlength="60"
-                  placeholder="Character name (e.g. Luna)"
-                  aria-label="Character name"
+                  placeholder="Pet or character name (e.g. Luna)"
+                  aria-label="Pet or character name"
                   required
                 />
                 <input
@@ -218,45 +218,45 @@
                   class="url-loader-input"
                   type="text"
                   maxlength="120"
-                  placeholder="Tags (comma-separated, e.g. Main OCs, Wolf)"
-                  aria-label="Character tags"
+                  placeholder="Folders / tags (e.g. Dreamies, Main OCs, Wolf)"
+                  aria-label="Folders or tags"
                 />
                 <input
                   id="char-notes-input"
                   class="url-loader-input"
                   type="text"
                   maxlength="240"
-                  placeholder="Notes (optional, e.g. Multiply 30% shading)"
-                  aria-label="Character notes"
+                  placeholder="Coloring notes (optional, e.g. Multiply shading on ears)"
+                  aria-label="Coloring notes"
                 />
                 <div class="toolbar-row">
                   <button type="submit" id="btn-save-char-submit" class="btn btn-xs btn-primary">Save</button>
-                  <button type="button" id="btn-save-char-copy" class="btn btn-xs hidden">Save as New</button>
+                  <button type="button" id="btn-save-char-copy" class="btn btn-xs hidden">Save as Copy</button>
                   <button type="button" id="btn-save-char-cancel" class="btn btn-xs">Cancel</button>
                 </div>
               </form>
             </div>
             <div id="active-char-pill" class="active-char-pill hidden"></div>
-            <div id="aco-preview-strip" class="aco-preview-strip hidden" aria-label="ChickenPaint swatch order preview"></div>
+            <div id="aco-preview-strip" class="aco-preview-strip hidden" aria-label="Oekaki swatch order preview"></div>
           </section>
 
-          <section id="panel-gradients" class="panel hidden" aria-label="Detected gradients">
+          <section id="panel-gradients" class="panel hidden" aria-label="Gradients">
             <div class="panel-header">
               <span class="panel-title">Gradients (<span id="gradient-count">0</span>)</span>
             </div>
             <div id="gradient-list" class="gradient-list"></div>
           </section>
 
-          <section class="panel" aria-label="Extracted flat swatches">
+          <section class="panel" aria-label="Color swatches">
             <div class="panel-header">
               <span class="panel-title">Swatches (<span id="swatch-count">0</span>)</span>
               <details class="tune-disclosure">
-                <summary class="btn btn-xs">Tune</summary>
+                <summary class="btn btn-xs">Adjust</summary>
                 <div class="tune-popover">
                   <label class="slider-group">
-                    <span>Merge</span>
+                    <span>Group similar</span>
                     <input id="tol-slider" type="range" min="8" max="60" value="22" />
-                    <code id="tol-label">0.022</code>
+                    <code id="tol-label">Normal</code>
                   </label>
                   <form id="add-hex-form" class="add-hex-form">
                     <input
@@ -278,17 +278,17 @@
 
         <!-- Right column: Compare WIP Rail -->
         <div id="rail-compare" class="rail hidden">
-          <section class="panel" aria-label="WIP Color Drift Check">
+          <section class="panel" aria-label="WIP Color Check">
             <div class="panel-header">
-              <span class="panel-title">WIP vs Reference Color Check</span>
+              <span class="panel-title">WIP Color Check</span>
             </div>
             <div id="compare-body"></div>
           </section>
         </div>
       </main>
 
-      <!-- Character Library View -->
-      <section id="view-library" class="library-view hidden" aria-label="Character Library">
+      <!-- Saved Pets & OCs View -->
+      <section id="view-library" class="library-view hidden" aria-label="My Saved Pets & OCs">
         <div class="panel">
           <div class="panel-header library-toolbar">
             <div class="library-search-wrap">
@@ -296,22 +296,22 @@
                 id="lib-search"
                 class="url-loader-input"
                 type="search"
-                placeholder="Search name, tag, swatch label, or #hex…"
-                aria-label="Search saved characters"
+                placeholder="Search pet name, group, color note, or #hex…"
+                aria-label="Search saved pets and characters"
               />
             </div>
             <div class="toolbar-row">
               <button type="button" id="btn-lib-cs-collection" class="btn btn-xs btn-primary">
-                + Import CS Pets
+                + Import My CS Pets
               </button>
               <details class="pop-menu">
-                <summary class="btn btn-xs" aria-label="More library actions">More ▾</summary>
+                <summary class="btn btn-xs" aria-label="More collection options">More ▾</summary>
                 <div class="pop-menu-list">
-                  <button type="button" id="btn-lib-batch-files" class="pop-menu-item">Import Images / .aco…</button>
-                  <button type="button" id="btn-lib-batch-urls" class="pop-menu-item">Batch CS Image URLs…</button>
+                  <button type="button" id="btn-lib-batch-files" class="pop-menu-item">Import Pictures / Swatches…</button>
+                  <button type="button" id="btn-lib-batch-urls" class="pop-menu-item">Import Multiple CS Links…</button>
                   <div class="pop-menu-sep"></div>
-                  <button type="button" id="btn-lib-export-json" class="pop-menu-item">Backup Library JSON</button>
-                  <button type="button" id="btn-lib-import-json" class="pop-menu-item">Restore Library JSON…</button>
+                  <button type="button" id="btn-lib-export-json" class="pop-menu-item">Save Backup File</button>
+                  <button type="button" id="btn-lib-import-json" class="pop-menu-item">Load Backup File…</button>
                 </div>
               </details>
             </div>
@@ -320,9 +320,9 @@
           <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
             <div class="collection-source-row">
               <div class="collection-source-text">
-                <strong>Import from Chicken Smoothie</strong>
+                <strong>Import Your Chicken Smoothie Pets</strong>
                 <span class="url-loader-status">
-                  Drag bookmarklet to your bar, then click it on any <em>My pets</em> page—or load a saved <code>.html</code> page.
+                  Drag this button to your bookmarks bar, then click it on any <em>My pets</em> page!
                 </span>
               </div>
               <div class="toolbar-row">
@@ -330,32 +330,32 @@
                   id="btn-cs-bookmarklet"
                   class="btn btn-xs btn-primary bookmarklet-link"
                   href="#"
-                  title="Drag this button to your bookmarks bar"
+                  title="Drag this button to your browser's bookmarks bar"
                 >
-                  Send CS Pets → Piyosuke
+                  Send Pets to Piyosuke
                 </a>
-                <button type="button" id="btn-cs-copy-bookmarklet" class="btn btn-xs" title="Copy bookmarklet code for iPad Safari">
-                  Copy
+                <button type="button" id="btn-cs-copy-bookmarklet" class="btn btn-xs" title="Copy bookmark link for iPad Safari">
+                  Copy for iPad
                 </button>
-                <button type="button" id="btn-lib-cs-file" class="btn btn-xs">Load .html…</button>
-                <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close CS collection importer">
+                <button type="button" id="btn-lib-cs-file" class="btn btn-xs">Open Saved Page…</button>
+                <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close pet importer">
                   ×
                 </button>
               </div>
             </div>
 
             <details class="inline-disclosure">
-              <summary>Or paste CS pet links / HTML…</summary>
+              <summary>Or paste pet links / BBCode instead…</summary>
               <div class="collection-manual-row">
                 <textarea
                   id="lib-cs-paste-input"
                   class="batch-url-textarea"
                   rows="2"
-                  placeholder="Paste viewpet.php?id=… links, BBCode, or saved My Pets HTML…"
-                  aria-label="Paste Chicken Smoothie pet links or saved HTML"
+                  placeholder="Paste Chicken Smoothie pet links or [url=...][img]...[/img][/url] BBCode…"
+                  aria-label="Paste Chicken Smoothie pet links or BBCode"
                 ></textarea>
                 <div class="toolbar-row">
-                  <button type="button" id="btn-lib-cs-scan" class="btn btn-xs">Scan Pasted Pets</button>
+                  <button type="button" id="btn-lib-cs-scan" class="btn btn-xs">Find Pets</button>
                 </div>
               </div>
             </details>
@@ -384,18 +384,18 @@
                   <div class="collection-options-row">
                     <label class="toggle-chip">
                       <input id="chk-cs-dedup" type="checkbox" checked />
-                      Dedup identical art
+                      Skip duplicate designs
                     </label>
                     <label class="toggle-chip">
                       <input id="chk-cs-skip-existing" type="checkbox" checked />
-                      Skip existing
+                      Skip already saved
                     </label>
                     <label class="toggle-chip">
                       <input id="chk-cs-tag-group" type="checkbox" checked />
-                      Tag by group
+                      Tag with CS group
                     </label>
                     <label class="collection-limit-label">
-                      Max
+                      Limit
                       <input id="num-cs-max-pets" type="number" min="1" max="2000" value="200" class="collection-limit-input" />
                     </label>
                   </div>
@@ -414,12 +414,12 @@
               id="lib-batch-url-textarea"
               class="batch-url-textarea"
               rows="4"
-              placeholder="Paste multiple Chicken Smoothie [url=...][img]...[/img][/url] BBCode lines or image URLs (one per line)…"
-              aria-label="Batch Chicken Smoothie URLs or BBCode"
+              placeholder="Paste multiple Chicken Smoothie [url=...][img]...[/img][/url] BBCode lines or image links (one per line)…"
+              aria-label="Multiple Chicken Smoothie links or BBCode"
             ></textarea>
             <div class="toolbar-row">
               <button type="button" id="btn-lib-batch-url-run" class="btn btn-xs btn-primary">
-                Import All into Library
+                Import All to My Pets
               </button>
               <button type="button" id="btn-lib-batch-url-close" class="btn btn-xs">Close</button>
               <span id="lib-batch-url-status" class="url-loader-status"></span>
@@ -432,9 +432,9 @@
             <span id="lib-pack-summary">0 selected</span>
             <div class="toolbar-row">
               <button type="button" id="btn-lib-pack-aco" class="btn btn-xs btn-primary">
-                Download Pack .aco
+                Save Combined Swatches (.aco)
               </button>
-              <button type="button" id="btn-lib-pack-bbcode" class="btn btn-xs">Copy Pack BBCode</button>
+              <button type="button" id="btn-lib-pack-bbcode" class="btn btn-xs">Copy Combined BBCode</button>
               <button type="button" id="btn-lib-pack-clear" class="btn btn-xs">Clear</button>
             </div>
           </div>
@@ -443,18 +443,18 @@
         </div>
       </section>
 
-      <!-- Compact Drawing Companion View (ideal for iPad Split View / Slide Over alongside Oekaki) -->
-      <section id="view-companion" class="companion-view hidden" aria-label="Drawing Companion">
+      <!-- Compact Side-by-Side Color Bar (great for iPad Split View / Slide Over beside Oekaki) -->
+      <section id="view-companion" class="companion-view hidden" aria-label="Side-by-Side Color Bar">
         <div class="panel companion-panel">
           <div class="panel-header companion-header">
-            <select id="companion-char-select" class="companion-select" aria-label="Choose character palette"></select>
+            <select id="companion-char-select" class="companion-select" aria-label="Choose a saved pet or character"></select>
             <div class="toolbar-row">
-              <button type="button" id="btn-companion-aco" class="btn btn-xs btn-primary">Download .aco</button>
+              <button type="button" id="btn-companion-aco" class="btn btn-xs btn-primary">Save for Oekaki (.aco)</button>
               <details class="pop-menu">
-                <summary class="btn btn-xs" aria-label="Companion options">More ▾</summary>
+                <summary class="btn btn-xs" aria-label="More Color Bar options">More ▾</summary>
                 <div class="pop-menu-list">
-                  <button type="button" id="btn-companion-card" class="pop-menu-item">Palette Card PNG</button>
-                  <button type="button" id="btn-companion-hash" class="pop-menu-item">Format: #HEX</button>
+                  <button type="button" id="btn-companion-card" class="pop-menu-item">Save Color Sheet Image</button>
+                  <button type="button" id="btn-companion-hash" class="pop-menu-item">Copy as #HEX</button>
                 </div>
               </details>
             </div>
@@ -501,59 +501,58 @@
 
         <div id="help-panel-guide" class="help-panel" role="tabpanel" aria-labelledby="help-tab-guide">
           <p>
-            Piyosuke never modifies Chicken Smoothie or the Oekaki editor—it uses ChickenPaint's native
-            <code>.aco</code> swatch import and hex input.
+            Piyosuke never changes Chicken Smoothie or the Oekaki editor—it saves regular swatch files
+            (<code>.aco</code>) that ChickenPaint already opens natively!
           </p>
           <ol>
-            <li><strong>Load your reference artwork</strong> here (CS URL/BBCode, Photos, Files, drag-and-drop, or Paste).</li>
+            <li><strong>Open your pet or ref</strong> in <strong>Palette</strong> (from a CS link, BBCode, Photos, Files, drag-and-drop, or Paste).</li>
             <li>
-              <strong>Review flat colors &amp; gradients</strong>: tap any swatch or gradient bar to highlight where it
-              appears on the character; choose how many gradient ramp steps to include (Stops / 3 / 5 / 7), or use
-              <strong>Crop</strong> to isolate just the character.
+              <strong>Check the colors &amp; gradients</strong>: tap any swatch or gradient bar to light up where it
+              appears on the artwork. Pick how many blend steps you want for gradients (Key / 3 / 5 / 7), or use
+              <strong>Crop</strong> to box just one pet on a ref sheet or litter image.
             </li>
-            <li><strong>Tap “Download .aco”</strong> (saves to Downloads / iPad Files).</li>
+            <li><strong>Click “Save for Oekaki (.aco)”</strong> (saves to Downloads or iPad Files).</li>
             <li>
-              <strong>In Chicken Smoothie Oekaki (ChickenPaint)</strong>: open the <strong>Color swatches</strong> panel
-              → tap the gear icon (<code>⚙</code>) → <strong>Load swatches from your computer…</strong> → pick the
-              downloaded <code>.aco</code> file.
+              <strong>Load it in Chicken Smoothie Oekaki</strong>: open the <strong>Color swatches</strong> panel →
+              click the gear icon (<code>⚙</code>) → <strong>Load swatches from your computer…</strong> → pick your
+              saved <code>.aco</code> file.
             </li>
             <li>
-              <strong>Compare WIP screenshots</strong>: switch to <strong>Compare</strong>, pick a saved character,
-              load your Oekaki screenshot, and use <strong>Crop</strong> to box just the character (ignoring
-              toolbars) or tap any checklist swatch to peek where it belongs on the reference.
+              <strong>Check your WIP while coloring</strong>: switch to <strong>Check WIP</strong>, pick your saved
+              pet, paste a screenshot of your Oekaki drawing, and use <strong>Crop</strong> to box just the character
+              so toolbars are ignored. Tap any color in the checklist to see where it belongs on the original ref!
             </li>
           </ol>
           <div class="guide-section">
-            <h4>Import your full CS pet collection</h4>
+            <h4>Bring in your whole Chicken Smoothie pet collection</h4>
             <p class="guide-note">
-              Open <strong>Library → + Import CS Pets</strong> and drag the <strong>Send CS Pets → Piyosuke</strong>
-              bookmarklet to your bookmarks bar (or tap <strong>Copy</strong> to save it as a bookmark on iPad Safari).
-              Open any Chicken Smoothie <em>My pets</em> page (public or private) and click the bookmarklet—it scans the
-              page in your own browser (with an option to walk your other groups too) and hands the pet list straight to
-              Piyosuke, extracting lossless transparent PNGs, skipping duplicate pet art, tagging by CS group folder,
-              and skipping pets already imported when you re-run later. You can also load saved <code>.html</code> pages
-              or paste pet links/BBCode, or use <strong>Library → More ▾ → Batch CS Image URLs</strong>.
+              Open <strong>My Pets → + Import My CS Pets</strong> and drag the <strong>Send Pets to Piyosuke</strong>
+              button to your bookmarks bar (or tap <strong>Copy for iPad</strong> to save it as a bookmark in Safari).
+              Visit any of your Chicken Smoothie <em>My pets</em> pages (public or private) and click that bookmark—it
+              can pull just that group or walk through your other groups too, grabbing each pet's exact colors, skipping
+              duplicate designs, tagging each pet with its CS group folder, and skipping pets you already saved when you
+              run it again later. You can also open a saved CS webpage or paste pet links / BBCode!
             </p>
           </div>
           <div class="guide-section">
-            <h4>Where your Library lives (privacy &amp; backups)</h4>
+            <h4>Where are my saved pets stored? (Who can see them?)</h4>
             <p class="guide-note">
-              <strong>100% local to your browser on this device.</strong> Your Library (pet thumbnails, extracted
-              palettes, gradients, tags, and notes) is stored only in your browser's local
-              <strong>IndexedDB</strong> storage—there are no accounts, no cloud database, and nobody else has access to
-              your collection. The built-in image relay is stateless and only fetches public Chicken Smoothie image
-              bytes so your browser can read pixel colors; it never sees your CS login cookies, private pages, or
-              Library. Because browser storage is per-device, use <strong>Library → More ▾ → Backup JSON</strong> and
-              <strong>Restore JSON</strong> to back up your collection or move it between Mac and iPad.
+              <strong>Only on your device—nobody else has your collection!</strong> Your saved pets, palettes, tags,
+              and notes stay right inside your own browser on this computer or iPad. Piyosuke has no accounts, no cloud
+              database, and never sees your Chicken Smoothie login or private pages. When loading a public CS pet
+              picture, Piyosuke only passes the image through so your browser can read its colors, and stores nothing on
+              any server. To back up your saved pets or move them between Mac and iPad, use
+              <strong>My Pets → More ▾ → Save Backup File</strong> and <strong>Load Backup File</strong>.
             </p>
           </div>
           <div class="guide-section">
-            <h4>Single images from Chicken Smoothie</h4>
+            <h4>Single pets &amp; iPad Share Sheet</h4>
             <p class="guide-note">
-              <strong>Load CS URL:</strong> paste any CS pet/Oekaki link or BBCode in <strong>Extract</strong>.
+              <strong>From CS Link:</strong> paste any CS pet link, image address, or <code>[img]</code> BBCode right
+              in <strong>Palette</strong>.
               <br />
-              <strong>iPad / iPhone Share Sheet (works on logged-in pages):</strong> install the signed Apple Shortcut
-              below, then long-press any artwork on Chicken Smoothie → <strong>Share → Send to Piyosuke</strong>.
+              <strong>On iPad / iPhone (works on private pages too):</strong> install the Apple Shortcut below, then
+              long-press any artwork on Chicken Smoothie → <strong>Share → Send to Piyosuke</strong>.
             </p>
             <div class="guide-actions">
               <a
@@ -562,26 +561,26 @@
                 href="./Send-to-Piyosuke.shortcut"
                 download="Send-to-Piyosuke.shortcut"
               >
-                Install “Send to Piyosuke” Shortcut (.shortcut)
+                Install “Send to Piyosuke” iPad Shortcut
               </a>
             </div>
           </div>
           <p class="guide-note">
-            Tip: tap <strong>Share → Add to Home Screen</strong> on iPad Safari to install Piyosuke offline, and dock it
-            in Split View / Slide Over in <strong>Companion</strong> mode while drawing.
+            Tip: tap <strong>Share → Add to Home Screen</strong> on iPad Safari to use Piyosuke offline, and dock the
+            <strong>Color Bar</strong> tab beside Oekaki in Split View or Slide Over while coloring!
           </p>
         </div>
 
         <div id="help-panel-start" class="help-panel hidden" role="tabpanel" aria-labelledby="help-tab-start">
           <p>
-            Never used Chicken Smoothie before? Here's a 10-minute walkthrough to adopt your first pets and try a real
+            Never used Chicken Smoothie before? Here's a quick 10-minute guide to adopt your first pets and try a real
             Oekaki color-in with Piyosuke:
           </p>
           <ol>
             <li>
               <strong>Create a free account:</strong> sign up at
               <a href="https://www.chickensmoothie.com/Forum/ucp.php?mode=register" target="_blank" rel="noopener noreferrer">Chicken Smoothie Register</a>
-              and confirm your verification email so you can adopt pets and open Oekaki.
+              and confirm your email so you can adopt pets and open Oekaki.
             </li>
             <li>
               <strong>Grab your first pets:</strong>
@@ -599,37 +598,37 @@
                   — opens on a countdown timer with free older, already-grown pets.
                 </li>
                 <li>
-                  View everything under
+                  View all your pets under
                   <a href="https://www.chickensmoothie.com/accounts/viewgroup.php" target="_blank" rel="noopener noreferrer">My Stuff → My pets</a>.
                 </li>
               </ul>
             </li>
             <li>
-              <strong>Pull your pets or characters into Piyosuke:</strong> open the <strong>Library</strong> tab →
-              <strong>+ Import CS Pets</strong> to grab the 1-click bookmarklet (works on both public and private
-              <em>My pets</em> pages) or paste pet links / saved <code>.html</code> pages—or for any single pet/character (including from the
+              <strong>Bring your pets into Piyosuke:</strong> open <strong>My Pets → + Import My CS Pets</strong> to
+              use the 1-click bookmark on your <em>My pets</em> page—or for any single pet or ref sheet (including from
+              the
               <a href="https://www.chickensmoothie.com/archive/" target="_blank" rel="noopener noreferrer">Pet Archive</a>
               or
               <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=128" target="_blank" rel="noopener noreferrer">Reference Sheets</a>),
-              copy its <strong>BBCode</strong> or image address → <strong>Load CS URL</strong> → <strong>Fetch</strong>.
-              Use <strong>Crop</strong> if it's a full ref sheet, click <strong>Save to Library</strong>, and hit
-              <strong>Download .aco</strong>.
+              copy its <strong>BBCode</strong> or image address → click <strong>From CS Link</strong> →
+              <strong>Load</strong>. Use <strong>Crop</strong> on a ref sheet, click <strong>Save</strong>, and hit
+              <strong>Save for Oekaki (.aco)</strong>.
             </li>
             <li>
-              <strong>Try a real Oekaki color-in (ChickenPaint):</strong> open
+              <strong>Try a real Oekaki color-in:</strong> open
               <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=31" target="_blank" rel="noopener noreferrer">Editable Oekaki</a>
               or
               <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=89" target="_blank" rel="noopener noreferrer">Editable Avatars</a>,
-              pick any lineart you like, and click <strong>Color me in!</strong> below the drawing. Inside
-              ChickenPaint, open <strong>Color swatches → <code>⚙</code> → Load swatches from your computer…</strong>
-              and pick your <code>.aco</code> file—your pet's exact flats and gradient stops appear right in Oekaki.
-              (Optionally open Piyosuke's <strong>Companion</strong> tab beside it to view the thumbnail and tap to copy
-              hex codes.)
+              pick any lineart you like, and click <strong>Color me in!</strong> below the drawing. Inside Oekaki, open
+              <strong>Color swatches → <code>⚙</code> → Load swatches from your computer…</strong> and pick your saved
+              <code>.aco</code> file—your pet's exact colors and gradient steps appear right in the editor! (You can
+              also keep Piyosuke's <strong>Color Bar</strong> open beside it to see your pet and tap any color to copy
+              its hex code.)
             </li>
             <li>
-              <strong>Bonus — check your WIP:</strong> screenshot your ChickenPaint canvas mid-coloring, switch Piyosuke
-              to <strong>Compare WIP</strong>, choose your saved pet from the dropdown, and paste (<code>⌘V</code> /
-              <code>Ctrl+V</code>) to see exact matches vs. drifted or missing colors highlighted on your drawing.
+              <strong>Bonus — check your WIP:</strong> screenshot your Oekaki drawing mid-coloring, switch Piyosuke to
+              <strong>Check WIP</strong>, pick your saved pet from the dropdown, and paste (<code>⌘V</code> /
+              <code>Ctrl+V</code>) to spot any colors that drifted slightly or got missed.
             </li>
           </ol>
         </div>
