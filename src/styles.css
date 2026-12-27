@@ -1045,7 +1045,7 @@ select {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  max-width: 520px;
+  max-width: 580px;
   width: 100%;
   padding: 18px;
   box-shadow: var(--shadow-md);
@@ -1058,6 +1058,16 @@ select {
   font-size: 17px;
 }
 
+.modal-card a:not(.btn) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.modal-card a:not(.btn):hover {
+  opacity: 0.85;
+}
+
 .modal-card ol,
 .modal-card ul {
   padding-left: 20px;
@@ -1066,6 +1076,49 @@ select {
 
 .modal-card li {
   margin-bottom: 6px;
+  line-height: 1.45;
+}
+
+.modal-card li ul {
+  margin: 6px 0 4px;
+}
+
+.help-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  margin: 0 0 12px;
+}
+
+.help-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.help-tab:hover {
+  color: var(--fg);
+}
+
+.help-tab.active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .guide-section {

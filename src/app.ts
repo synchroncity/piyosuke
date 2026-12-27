@@ -111,6 +111,10 @@ class PiyosukeApp {
   private elHelpBtn!: HTMLButtonElement;
   private elHelpModal!: HTMLDivElement;
   private elHelpCloseBtn!: HTMLButtonElement;
+  private elHelpTabGuide!: HTMLButtonElement;
+  private elHelpTabStart!: HTMLButtonElement;
+  private elHelpPanelGuide!: HTMLDivElement;
+  private elHelpPanelStart!: HTMLDivElement;
 
   private elWorkspaceStudio!: HTMLElement;
   private elViewLibrary!: HTMLElement;
@@ -237,6 +241,10 @@ class PiyosukeApp {
     this.elHelpBtn = $("btn-help");
     this.elHelpModal = $("help-modal");
     this.elHelpCloseBtn = $("btn-help-close");
+    this.elHelpTabGuide = $("help-tab-guide");
+    this.elHelpTabStart = $("help-tab-start");
+    this.elHelpPanelGuide = $("help-panel-guide");
+    this.elHelpPanelStart = $("help-panel-start");
 
     this.elWorkspaceStudio = $("workspace-studio");
     this.elViewLibrary = $("view-library");
@@ -362,7 +370,18 @@ class PiyosukeApp {
     return this.copyWithHash ? hex : hex.replace(/^#/, "");
   }
 
-  private openHelpModal(): void {
+  private setHelpTab(tab: "guide" | "start"): void {
+    const isGuide = tab === "guide";
+    this.elHelpTabGuide.classList.toggle("active", isGuide);
+    this.elHelpTabStart.classList.toggle("active", !isGuide);
+    this.elHelpTabGuide.setAttribute("aria-selected", String(isGuide));
+    this.elHelpTabStart.setAttribute("aria-selected", String(!isGuide));
+    this.elHelpPanelGuide.classList.toggle("hidden", !isGuide);
+    this.elHelpPanelStart.classList.toggle("hidden", isGuide);
+  }
+
+  private openHelpModal(tab: "guide" | "start" = "guide"): void {
+    this.setHelpTab(tab);
     this.elHelpModal.classList.remove("hidden");
     this.elHelpCloseBtn.focus();
   }
@@ -388,7 +407,9 @@ class PiyosukeApp {
     this.elThemeBtn.textContent =
       document.documentElement.getAttribute("data-theme") === "dark" ? "☀ Light" : "☾ Dark";
 
-    this.elHelpBtn.addEventListener("click", () => this.openHelpModal());
+    this.elHelpBtn.addEventListener("click", () => this.openHelpModal("guide"));
+    this.elHelpTabGuide.addEventListener("click", () => this.setHelpTab("guide"));
+    this.elHelpTabStart.addEventListener("click", () => this.setHelpTab("start"));
     this.elHelpCloseBtn.addEventListener("click", () => this.closeHelpModal());
     this.elHelpModal.addEventListener("click", (e) => {
       if (e.target === this.elHelpModal) this.closeHelpModal();
@@ -834,7 +855,7 @@ class PiyosukeApp {
         if (parsed.isCsHost && !this.relayUrl) {
           this.elRelayConfigRow.classList.remove("hidden");
           this.setUrlStatus(
-            "Chicken Smoothie blocks direct browser fetches (CORS). Copy the image and tap Paste, install the iPad Shortcut (Oekaki Guide), or enter your Cloudflare Relay URL above.",
+            "Chicken Smoothie blocks direct browser fetches (CORS). Copy the image and tap Paste, install the iPad Shortcut (Help), or enter your Cloudflare Relay URL above.",
             true,
           );
           return;

@@ -50,8 +50,8 @@
         </div>
 
         <div class="topbar-actions">
-          <button type="button" id="btn-help" class="btn btn-xs" title="How to import into Oekaki">
-            Oekaki Guide
+          <button type="button" id="btn-help" class="btn btn-xs" title="Help, Oekaki Guide & Getting Started on Chicken Smoothie">
+            Help
           </button>
           <button type="button" id="btn-theme" class="btn btn-xs" title="Toggle light/dark studio">
             ☾ Dark
@@ -368,42 +368,149 @@
     <input id="batch-file-input" type="file" accept="image/*,.aco" multiple class="hidden" />
     <input id="lib-json-input" type="file" accept=".json,.piyosuke.json,application/json" class="hidden" />
 
-    <!-- Oekaki Guide Modal -->
+    <!-- Help & Guides Modal -->
     <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-card">
-        <h3 id="help-title">Using Piyosuke with Chicken Smoothie Oekaki</h3>
-        <p>Piyosuke never modifies Chicken Smoothie or the Oekaki editor—it uses ChickenPaint's native <code>.aco</code> swatch import and hex input.</p>
-        <ol>
-          <li><strong>Load your reference artwork</strong> here (Photos, Files, drag-and-drop, or Paste).</li>
-          <li><strong>Review flat colors &amp; gradients</strong>: tap any swatch or gradient bar to highlight where it appears on the character; choose how many gradient ramp steps to include (Stops / 3 / 5 / 7).</li>
-          <li><strong>Tap “Download .aco”</strong> (saves to Downloads / iPad Files).</li>
-          <li><strong>In Chicken Smoothie Oekaki (ChickenPaint)</strong>: open the <strong>Color swatches</strong> panel → tap the gear icon (<code>⚙</code>) → <strong>Load swatches from your computer…</strong> → pick the downloaded <code>.aco</code> file.</li>
-          <li><strong>Compare WIP screenshots</strong>: switch to <strong>Compare WIP</strong>, load your Oekaki screenshot, and use <strong>Crop Area</strong> to box just the character (ignoring toolbars) or tap any checklist swatch to peek where it belongs on the reference.</li>
-        </ol>
-        <div class="guide-section">
-          <h4>Load directly from Chicken Smoothie</h4>
-          <p class="guide-note">
-            <strong>iPad / iPhone Share Sheet (zero server, works on logged-in pages):</strong>
-            install the signed Apple Shortcut below, then long-press any artwork on Chicken Smoothie → <strong>Share → Send to Piyosuke</strong>.
+        <h3 id="help-title">Piyosuke Help &amp; Chicken Smoothie Guide</h3>
+        <div class="help-tabs" role="tablist" aria-label="Help sections">
+          <button
+            type="button"
+            id="help-tab-guide"
+            class="help-tab active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="help-panel-guide"
+          >
+            Oekaki &amp; Import
+          </button>
+          <button
+            type="button"
+            id="help-tab-start"
+            class="help-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="help-panel-start"
+          >
+            New to Chicken Smoothie?
+          </button>
+        </div>
+
+        <div id="help-panel-guide" class="help-panel" role="tabpanel" aria-labelledby="help-tab-guide">
+          <p>
+            Piyosuke never modifies Chicken Smoothie or the Oekaki editor—it uses ChickenPaint's native
+            <code>.aco</code> swatch import and hex input.
           </p>
-          <div class="guide-actions">
-            <a
-              id="btn-download-shortcut"
-              class="btn btn-primary btn-xs"
-              href="./Send-to-Piyosuke.shortcut"
-              download="Send-to-Piyosuke.shortcut"
-            >
-              Install “Send to Piyosuke” Shortcut (.shortcut)
-            </a>
+          <ol>
+            <li><strong>Load your reference artwork</strong> here (CS URL/BBCode, Photos, Files, drag-and-drop, or Paste).</li>
+            <li>
+              <strong>Review flat colors &amp; gradients</strong>: tap any swatch or gradient bar to highlight where it
+              appears on the character; choose how many gradient ramp steps to include (Stops / 3 / 5 / 7), or use
+              <strong>Crop</strong> to isolate just the character.
+            </li>
+            <li><strong>Tap “Download .aco”</strong> (saves to Downloads / iPad Files).</li>
+            <li>
+              <strong>In Chicken Smoothie Oekaki (ChickenPaint)</strong>: open the <strong>Color swatches</strong> panel
+              → tap the gear icon (<code>⚙</code>) → <strong>Load swatches from your computer…</strong> → pick the
+              downloaded <code>.aco</code> file.
+            </li>
+            <li>
+              <strong>Compare WIP screenshots</strong>: switch to <strong>Compare WIP</strong>, pick a saved character,
+              load your Oekaki screenshot, and use <strong>Crop Area</strong> to box just the character (ignoring
+              toolbars) or tap any checklist swatch to peek where it belongs on the reference.
+            </li>
+          </ol>
+          <div class="guide-section">
+            <h4>Load directly from Chicken Smoothie</h4>
+            <p class="guide-note">
+              <strong>iPad / iPhone Share Sheet (zero server, works on logged-in pages):</strong>
+              install the signed Apple Shortcut below, then long-press any artwork on Chicken Smoothie →
+              <strong>Share → Send to Piyosuke</strong>.
+            </p>
+            <div class="guide-actions">
+              <a
+                id="btn-download-shortcut"
+                class="btn btn-primary btn-xs"
+                href="./Send-to-Piyosuke.shortcut"
+                download="Send-to-Piyosuke.shortcut"
+              >
+                Install “Send to Piyosuke” Shortcut (.shortcut)
+              </a>
+            </div>
+            <p class="guide-note">
+              <strong>Load by CS URL / BBCode (built-in relay):</strong> tap <strong>Load CS URL</strong> (or
+              <strong>Library → + Batch CS URLs</strong>) to paste public Chicken Smoothie image links or
+              <code>[img]…[/img]</code> share codes directly—Piyosuke routes them through its built-in Chicken Smoothie
+              relay automatically. (For private/login-gated pages or off-site refs, use the iPad Shortcut or Copy → Paste.)
+            </p>
           </div>
           <p class="guide-note">
-            <strong>Load by CS URL / BBCode (built-in relay):</strong> tap <strong>Load URL</strong> (or <strong>Library → + Batch CS URLs</strong>) to paste public Chicken Smoothie image links or <code>[img]…[/img]</code> share codes directly—Piyosuke routes them through its built-in Chicken Smoothie relay automatically. (For private/login-gated pages, use the iPad Shortcut or Copy → Paste.)
+            Tip: tap <strong>Share → Add to Home Screen</strong> on iPad Safari to install Piyosuke offline, and dock it
+            in Split View / Slide Over in <strong>Companion</strong> mode while drawing.
           </p>
         </div>
-        <p style="font-size: 12px; color: var(--muted)">
-          Tip: tap <strong>Share → Add to Home Screen</strong> on iPad Safari to install Piyosuke offline.
-        </p>
-        <div style="display: flex; justify-content: flex-end">
+
+        <div id="help-panel-start" class="help-panel hidden" role="tabpanel" aria-labelledby="help-tab-start">
+          <p>
+            Never used Chicken Smoothie before? Here's a 10-minute walkthrough to adopt your first pets and try a real
+            Oekaki color-in with Piyosuke:
+          </p>
+          <ol>
+            <li>
+              <strong>Create a free account:</strong> sign up at
+              <a href="https://www.chickensmoothie.com/Forum/ucp.php?mode=register" target="_blank" rel="noopener noreferrer">Chicken Smoothie Register</a>
+              and confirm your verification email so you can adopt pets and open Oekaki.
+            </li>
+            <li>
+              <strong>Grab your first pets:</strong>
+              <ul>
+                <li>
+                  <a href="https://www.chickensmoothie.com/adoptables/" target="_blank" rel="noopener noreferrer">Monthly Adoptables</a>
+                  — click <strong>Adopt</strong> on every litter available this month.
+                </li>
+                <li>
+                  <a href="https://www.chickensmoothie.com/adoptables/special%20event" target="_blank" rel="noopener noreferrer">Special Events</a>
+                  &amp; seasonal calendars (like the December Advent Calendar) for bonus holiday pets and items.
+                </li>
+                <li>
+                  <a href="https://www.chickensmoothie.com/poundandlostandfound.php" target="_blank" rel="noopener noreferrer">Pound &amp; Lost and Found</a>
+                  — opens on a countdown timer with free older, already-grown pets.
+                </li>
+                <li>
+                  View everything under
+                  <a href="https://www.chickensmoothie.com/accounts/viewgroup.php" target="_blank" rel="noopener noreferrer">My Stuff → My pets</a>.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <strong>Pull a pet or character into Piyosuke:</strong> open any grown pet (or browse the
+              <a href="https://www.chickensmoothie.com/archive/" target="_blank" rel="noopener noreferrer">Pet Archive</a>
+              or
+              <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=128" target="_blank" rel="noopener noreferrer">Reference Sheets</a>),
+              copy its <strong>BBCode</strong> (under <em>“Share this pet!”</em>) or right-click →
+              <strong>Copy Image Address</strong>, then click <strong>Load CS URL</strong> here → paste →
+              <strong>Fetch</strong>. Use <strong>Crop</strong> if it's a full ref sheet, click
+              <strong>Save to Library</strong>, and hit <strong>Download .aco</strong>.
+            </li>
+            <li>
+              <strong>Try a real Oekaki color-in (ChickenPaint):</strong> open
+              <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=31" target="_blank" rel="noopener noreferrer">Editable Oekaki</a>
+              or
+              <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=89" target="_blank" rel="noopener noreferrer">Editable Avatars</a>,
+              pick any lineart you like, and click <strong>Color me in!</strong> below the drawing. Inside
+              ChickenPaint, open <strong>Color swatches → <code>⚙</code> → Load swatches from your computer…</strong>
+              and pick your <code>.aco</code> file—your pet's exact flats and gradient stops appear right in Oekaki.
+              (Optionally open Piyosuke's <strong>Companion</strong> tab beside it to view the thumbnail and tap to copy
+              hex codes.)
+            </li>
+            <li>
+              <strong>Bonus — check your WIP:</strong> screenshot your ChickenPaint canvas mid-coloring, switch Piyosuke
+              to <strong>Compare WIP</strong>, choose your saved pet from the dropdown, and paste (<code>⌘V</code> /
+              <code>Ctrl+V</code>) to see exact matches vs. drifted or missing colors highlighted on your drawing.
+            </li>
+          </ol>
+        </div>
+
+        <div class="modal-footer">
           <button type="button" id="btn-help-close" class="btn btn-primary">Got it</button>
         </div>
       </div>
