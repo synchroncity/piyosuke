@@ -1605,6 +1605,122 @@ select {
   }
 }
 
+/* Chicken Smoothie Collection Importer */
+.collection-panel {
+  gap: 10px;
+}
+
+.collection-groups-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.collection-groups-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.collection-owner-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.collection-groups-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow: auto;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.collection-group-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.collection-group-item:hover {
+  border-color: var(--accent);
+}
+
+.collection-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.collection-group-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.collection-group-count.large {
+  color: var(--warn);
+}
+
+.collection-options-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.collection-limit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.collection-limit-input {
+  width: 72px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.collection-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.collection-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 120ms ease;
+}
+
 /* Extra-narrow iPad Slide Over (~320-400px) */
 @media (max-width: 440px) {
   .topbar {

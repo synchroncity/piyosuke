@@ -300,7 +300,10 @@
               />
             </div>
             <div class="toolbar-row">
-              <button type="button" id="btn-lib-batch-files" class="btn btn-xs btn-primary">
+              <button type="button" id="btn-lib-cs-collection" class="btn btn-xs btn-primary">
+                + Import CS Pets
+              </button>
+              <button type="button" id="btn-lib-batch-files" class="btn btn-xs">
                 + Batch Images / .aco
               </button>
               <button type="button" id="btn-lib-batch-urls" class="btn btn-xs">
@@ -308,6 +311,73 @@
               </button>
               <button type="button" id="btn-lib-export-json" class="btn btn-xs">Backup JSON</button>
               <button type="button" id="btn-lib-import-json" class="btn btn-xs">Restore JSON</button>
+            </div>
+          </div>
+
+          <div id="lib-cs-collection-panel" class="url-loader-bar collection-panel hidden">
+            <form id="lib-cs-collection-form" class="url-loader-row">
+              <input
+                id="lib-cs-collection-input"
+                class="url-loader-input"
+                type="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="Paste your CS Profile URL, “My pets” / Group URL, or User ID (e.g. 1840)"
+                aria-label="Chicken Smoothie User ID or pet collection URL"
+              />
+              <button type="submit" id="btn-lib-cs-load-groups" class="btn btn-xs btn-primary">
+                Load Groups
+              </button>
+              <button type="button" id="btn-lib-cs-close" class="btn btn-xs" aria-label="Close CS collection importer">
+                ×
+              </button>
+            </form>
+
+            <div id="lib-cs-groups-wrap" class="collection-groups-wrap hidden">
+              <div class="collection-groups-header">
+                <span id="lib-cs-owner-summary" class="collection-owner-summary"></span>
+                <div class="toolbar-row">
+                  <button type="button" id="btn-lib-cs-sel-smart" class="btn btn-xs">≤200 Pets</button>
+                  <button type="button" id="btn-lib-cs-sel-all" class="btn btn-xs">Select All</button>
+                  <button type="button" id="btn-lib-cs-sel-none" class="btn btn-xs">None</button>
+                </div>
+              </div>
+
+              <div id="lib-cs-groups-list" class="collection-groups-list" role="group" aria-label="Chicken Smoothie pet groups"></div>
+
+              <div class="collection-options-row">
+                <label class="toggle-chip">
+                  <input id="chk-cs-dedup" type="checkbox" checked />
+                  Deduplicate identical pet art
+                </label>
+                <label class="toggle-chip">
+                  <input id="chk-cs-skip-existing" type="checkbox" checked />
+                  Skip pets already in Library
+                </label>
+                <label class="toggle-chip">
+                  <input id="chk-cs-tag-group" type="checkbox" checked />
+                  Tag with CS group name
+                </label>
+                <label class="collection-limit-label">
+                  Max pets
+                  <input id="num-cs-max-pets" type="number" min="1" max="2000" value="200" class="collection-limit-input" />
+                </label>
+              </div>
+
+              <div class="toolbar-row">
+                <button type="button" id="btn-lib-cs-import" class="btn btn-xs btn-primary">
+                  Import Selected Groups
+                </button>
+                <button type="button" id="btn-lib-cs-stop" class="btn btn-xs hidden">Stop</button>
+              </div>
+            </div>
+
+            <div id="lib-cs-progress-track" class="collection-progress-track hidden" aria-hidden="true">
+              <div id="lib-cs-progress-fill" class="collection-progress-fill"></div>
+            </div>
+            <div id="lib-cs-status" class="url-loader-status">
+              Fetches public Chicken Smoothie pet groups at lossless transparent PNG quality and mirrors group folders as Library tags.
             </div>
           </div>
 
@@ -437,10 +507,11 @@
               </a>
             </div>
             <p class="guide-note">
-              <strong>Load by CS URL / BBCode (built-in relay):</strong> tap <strong>Load CS URL</strong> (or
-              <strong>Library → + Batch CS URLs</strong>) to paste public Chicken Smoothie image links or
-              <code>[img]…[/img]</code> share codes directly—Piyosuke routes them through its built-in Chicken Smoothie
-              relay automatically. (For private/login-gated pages or off-site refs, use the iPad Shortcut or Copy → Paste.)
+              <strong>Load by CS URL, BBCode, or full Pet Collection (built-in relay):</strong> tap
+              <strong>Load CS URL</strong> for single images, <strong>Library → + Import CS Pets</strong> to pull your
+              public Chicken Smoothie pet groups automatically (with lossless transparent PNGs, duplicate-art skipping,
+              and group folder tags), or <strong>+ Batch CS URLs</strong> for BBCode lists. (For private/login-gated
+              pages or off-site refs, use the iPad Shortcut or Copy → Paste.)
             </p>
           </div>
           <p class="guide-note">
@@ -482,14 +553,15 @@
               </ul>
             </li>
             <li>
-              <strong>Pull a pet or character into Piyosuke:</strong> open any grown pet (or browse the
+              <strong>Pull your pets or characters into Piyosuke:</strong> open the <strong>Library</strong> tab →
+              <strong>+ Import CS Pets</strong> and paste your <em>My pets</em> / profile URL (or User ID) to pull whole
+              pet groups at once—or for any single pet/character (including from the
               <a href="https://www.chickensmoothie.com/archive/" target="_blank" rel="noopener noreferrer">Pet Archive</a>
               or
               <a href="https://www.chickensmoothie.com/Forum/viewforum.php?f=128" target="_blank" rel="noopener noreferrer">Reference Sheets</a>),
-              copy its <strong>BBCode</strong> (under <em>“Share this pet!”</em>) or right-click →
-              <strong>Copy Image Address</strong>, then click <strong>Load CS URL</strong> here → paste →
-              <strong>Fetch</strong>. Use <strong>Crop</strong> if it's a full ref sheet, click
-              <strong>Save to Library</strong>, and hit <strong>Download .aco</strong>.
+              copy its <strong>BBCode</strong> or image address → <strong>Load CS URL</strong> → <strong>Fetch</strong>.
+              Use <strong>Crop</strong> if it's a full ref sheet, click <strong>Save to Library</strong>, and hit
+              <strong>Download .aco</strong>.
             </li>
             <li>
               <strong>Try a real Oekaki color-in (ChickenPaint):</strong> open

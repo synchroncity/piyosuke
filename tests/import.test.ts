@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_RELAY_URL,
+  buildCsGroupPageRelayUrl,
   buildRelayFetchUrl,
   isAllowedCsHost,
   normalizeRelayUrl,
+  parseCsCollectionInput,
   parseImageInputUrl,
   resolveEffectiveRelayUrl,
 } from "../src/core/csUrl.ts";
+import { decodeHtmlEntities, parseCsCollectionHtml, type CsGroupPageResult } from "../worker/src/csCollection.ts";
 import {
   decodeBase64Image,
   detectImageMimeFromBytes,
@@ -316,6 +319,193 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
         {},
       );
       expect(rTooBig.status).toBe(413);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
+const SAMPLE_CS_VIEWGROUP_HTML = `<!doctype html>
+<html>
+<head><title>***DREAM DESIGNS*** - NobleChinchi's pets - Chicken Smoothie</title></head>
+<body>
+  <h2>NobleChinchi's pets</h2>
+  <select name="groupid">
+    <option value="">Pets without a group (144 pets)</option>
+    <option value="8314882">**** My Love &amp; I **** (16 pets)</option>
+    <option value="6459341" selected="selected">***DREAM DESIGNS*** (74 pets)</option>
+    <option value="6456142">1 - Common/UnCommon (15,046 pets)</option>
+    <option value="6585456">*-------* (0 pets)</option>
+  </select>
+  <dl class="pet" data-id="519238529" id="p519238529">
+    <dt><a href="/viewpet.php?id=519238529"><img src="https://static.chickensmoothie.com/pic.php?k=f99b15e080b0a20e0ef3cc7327547763&amp;bg=e6ebf2" alt="Pet" /></a></dt>
+    <dd class="pet-name-row"><label><span class="pet-name" dir="ltr">Kailash &amp; Co</span></label></dd>
+    <dd class="pet-date-row"><span class="pet-date"><span class="pet-adoption-date">2026-06-30</span></span></dd>
+  </dl>
+  <dl class="pet" data-id="519238530" id="p519238530">
+    <dt><a href="/viewpet.php?id=519238530"><img src="https://static.chickensmoothie.com/pic.php?k=F99B15E080B0A20E0EF3CC7327547763&bg=e6ebf2" alt="Pet" /></a></dt>
+    <dd class="pet-date-row"><span class="pet-date"><span class="pet-adoption-date">2026-06-30</span></span></dd>
+  </dl>
+  <div class="pagination">
+    Pages: &lt; Prev 1 <a href="/accounts/viewgroup.php?userid=1840&amp;groupid=6459341&amp;pageStart=20">2</a>
+    <a href="/accounts/viewgroup.php?userid=1840&amp;groupid=6459341&amp;pageStart=20">Next &gt;</a>
+  </div>
+</body>
+</html>`;
+
+describe("Chicken Smoothie pet collection importer", () => {
+  test("parseCsCollectionInput accepts User IDs, viewgroup URLs, profile URLs, and wishlist URLs", () => {
+    expect(parseCsCollectionInput("1840")).toEqual({ userid: "1840" });
+    expect(
+      parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=1840"),
+    ).toEqual({ userid: "1840" });
+    expect(
+      parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?groupid=6459341&userid=1840"),
+    ).toEqual({ userid: "1840", groupid: "6459341" });
+    expect(
+      parseCsCollectionInput("https://www.chickensmoothie.com/Forum/memberlist.php?mode=viewprofile&u=1840"),
+    ).toEqual({ userid: "1840" });
+    expect(
+      parseCsCollectionInput("https://www.chickensmoothie.com/items/collection/1840"),
+    ).toEqual({ userid: "1840" });
+    expect(
+      parseCsCollectionInput("https://www.chickensmoothie.com/archive/wishlist/1840/"),
+    ).toEqual({ userid: "1840" });
+    expect(
+      parseCsCollectionInput("[url=https://www.chickensmoothie.com/accounts/viewgroup.php?userid=42]My Pets[/url]"),
+    ).toEqual({ userid: "42" });
+
+    // Reject invalid / non-CS inputs
+    expect(parseCsCollectionInput("")).toBeNull();
+    expect(parseCsCollectionInput("not-a-user")).toBeNull();
+    expect(parseCsCollectionInput("https://evil.example/accounts/viewgroup.php?userid=1840")).toBeNull();
+    expect(parseCsCollectionInput("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=abc")).toBeNull();
+  });
+
+  test("buildCsGroupPageRelayUrl builds validated /cs/group-page URLs and clamps pageSize", () => {
+    expect(
+      buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840", groupid: "6459341", pageStart: 100, pageSize: 500 }),
+    ).toBe(`${DEFAULT_RELAY_URL}/cs/group-page?userid=1840&groupid=6459341&pageStart=100&pageSize=100`);
+
+    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840" })).toBe(
+      `${DEFAULT_RELAY_URL}/cs/group-page?userid=1840`,
+    );
+
+    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "bad" })).toBeNull();
+    expect(buildCsGroupPageRelayUrl(DEFAULT_RELAY_URL, { userid: "1840", groupid: "bad" })).toBeNull();
+    expect(buildCsGroupPageRelayUrl("http://evil.example", { userid: "1840" })).toBeNull();
+  });
+
+  test("decodeHtmlEntities and parseCsCollectionHtml extract groups, named/unnamed pets, artKeys, and pagination", () => {
+    expect(decodeHtmlEntities("A &amp; B &lt;3&#39;s &#x2605;")).toBe("A & B <3's ★");
+
+    const parsed = parseCsCollectionHtml(SAMPLE_CS_VIEWGROUP_HTML, "1840", "6459341", 0);
+    expect(parsed.username).toBe("NobleChinchi");
+    expect(parsed.groupName).toBe("***DREAM DESIGNS***");
+    expect(parsed.groups).toEqual([
+      { id: "", name: "Pets without a group", count: 144 },
+      { id: "8314882", name: "**** My Love & I ****", count: 16 },
+      { id: "6459341", name: "***DREAM DESIGNS***", count: 74 },
+      { id: "6456142", name: "1 - Common/UnCommon", count: 15046 },
+      { id: "6585456", name: "*-------*", count: 0 },
+    ]);
+    expect(parsed.nextPageStart).toBe(20);
+    expect(parsed.notice).toBeNull();
+    expect(parsed.pets).toHaveLength(2);
+    expect(parsed.pets[0]).toEqual({
+      id: "519238529",
+      name: "Kailash & Co",
+      adopted: "2026-06-30",
+      artKey: "F99B15E080B0A20E0EF3CC7327547763",
+      pngUrl: "https://www.chickensmoothie.com/pet/519238529&trans=1.jpg",
+      fallbackUrl: "https://static.chickensmoothie.com/pic.php?k=f99b15e080b0a20e0ef3cc7327547763&bg=e6ebf2",
+      pageUrl: "https://www.chickensmoothie.com/viewpet.php?id=519238529",
+    });
+    // Second pet shares identical artKey (case-normalized) and has no custom name
+    expect(parsed.pets[1]!.name).toBeNull();
+    expect(parsed.pets[1]!.artKey).toBe(parsed.pets[0]!.artKey);
+
+    // Empty / Information page reports notice cleanly
+    const emptyParsed = parseCsCollectionHtml(
+      `<html><body><h2>Information</h2><p>You dont have any pets yet.</p></body></html>`,
+      "1",
+      "",
+      0,
+    );
+    expect(emptyParsed.groups).toEqual([]);
+    expect(emptyParsed.pets).toEqual([]);
+    expect(emptyParsed.notice).toContain("You dont have any pets yet");
+  });
+
+  test("worker /cs/group-page enforces origin, validates IDs, blocks private redirects, and returns parsed JSON", async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      // Disallowed origin -> 403
+      const rBadOrigin = await worker.fetch(
+        new Request("https://relay.workers.dev/cs/group-page?userid=1840", {
+          headers: { Origin: "https://evil.example" },
+        }),
+        {},
+      );
+      expect(rBadOrigin.status).toBe(403);
+
+      // Invalid userid -> 400
+      const rBadUser = await worker.fetch(
+        new Request("https://relay.workers.dev/cs/group-page?userid=1840;drop", {
+          headers: { Origin: "https://synchroncity.github.io" },
+        }),
+        {},
+      );
+      expect(rBadUser.status).toBe(400);
+
+      // Invalid groupid -> 400
+      const rBadGroup = await worker.fetch(
+        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=abc", {
+          headers: { Origin: "https://synchroncity.github.io" },
+        }),
+        {},
+      );
+      expect(rBadGroup.status).toBe(400);
+
+      // Upstream redirect (private / login-required group) -> 403
+      globalThis.fetch = (async () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://www.chickensmoothie.com/Forum/ucp.php?mode=login" },
+        })) as unknown as typeof fetch;
+
+      const rPrivate = await worker.fetch(
+        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=999", {
+          headers: { Origin: "https://synchroncity.github.io" },
+        }),
+        {},
+      );
+      expect(rPrivate.status).toBe(403);
+
+      // Valid public page -> 200 JSON with CORS headers and parsed pets
+      let fetchedUrl = "";
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        fetchedUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        return new Response(SAMPLE_CS_VIEWGROUP_HTML, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }) as unknown as typeof fetch;
+
+      const rOk = await worker.fetch(
+        new Request("https://relay.workers.dev/cs/group-page?userid=1840&groupid=6459341&pageSize=100", {
+          headers: { Origin: "https://synchroncity.github.io" },
+        }),
+        {},
+      );
+      expect(rOk.status).toBe(200);
+      expect(rOk.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
+      expect(fetchedUrl).toBe("https://www.chickensmoothie.com/accounts/viewgroup.php?userid=1840&groupid=6459341&pageSize=100");
+      const json = (await rOk.json()) as CsGroupPageResult;
+      expect(json.username).toBe("NobleChinchi");
+      expect(json.groups).toHaveLength(5);
+      expect(json.pets).toHaveLength(2);
+      expect(json.nextPageStart).toBe(20);
     } finally {
       globalThis.fetch = origFetch;
     }

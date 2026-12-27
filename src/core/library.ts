@@ -22,6 +22,7 @@ export interface SavedCharacter {
   tags: string[];
   notes: string;
   sourceUrl?: string;
+  artKey?: string;
   thumbnailDataUrl?: string;
   swatches: ExtractedSwatch[];
   gradients: DetectedGradient[];
@@ -349,6 +350,9 @@ export function parseLibraryBundle(rawJson: string): SavedCharacter[] {
       tags: Array.isArray(c.tags) ? normalizeTags(c.tags.map(String)) : [],
       notes: typeof c.notes === "string" ? c.notes : "",
       sourceUrl: typeof c.sourceUrl === "string" && c.sourceUrl.trim() ? c.sourceUrl.trim() : undefined,
+      artKey: typeof c.artKey === "string" && /^[0-9a-fA-F]{16,64}$/.test(c.artKey.trim())
+        ? c.artKey.trim().toUpperCase()
+        : undefined,
       thumbnailDataUrl: thumb,
       swatches,
       gradients,

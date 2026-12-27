@@ -8,6 +8,40 @@ export interface ParsedImageUrl {
   suggestedName: string;
 }
 
+export interface ParsedCsCollectionInput {
+  userid: string;
+  groupid?: string;
+}
+
+export interface CsPetGroup {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface CsCollectionPet {
+  id: string;
+  name: string | null;
+  adopted: string | null;
+  artKey: string | null;
+  pngUrl: string;
+  fallbackUrl: string | null;
+  pageUrl: string;
+}
+
+export interface CsGroupPageResult {
+  userid: string;
+  username: string | null;
+  groupId: string;
+  groupName: string;
+  groups: CsPetGroup[];
+  pageStart: number;
+  pageSize: number;
+  nextPageStart: number | null;
+  pets: CsCollectionPet[];
+  notice: string | null;
+}
+
 export const DEFAULT_RELAY_URL = "https://piyosuke-cs-relay.zrbw.workers.dev";
 
 const HOSTNAME_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
@@ -134,4 +168,71 @@ export function buildRelayFetchUrl(relayBase: string, targetUrl: string): string
   const parsedTarget = parseImageInputUrl(targetUrl);
   if (!parsedTarget) return null;
   return `${base}/?url=${encodeURIComponent(parsedTarget.url)}`;
+}
+
+/**
+ * Parses a Chicken Smoothie User ID or profile / pet-group / wishlist URL into `{ userid, groupid? }`.
+ * Accepts:
+ * - Bare numeric user ID: `1840`
+ * - `viewgroup.php?userid=1840` or `viewgroup.php?groupid=6459341&userid=1840`
+ * - `memberlist.php?mode=viewprofile&u=1840`
+ * - `/items/collection/1840` or `/archive/wishlist/1840`
+ */
+export function parseCsCollectionInput(raw: string): ParsedCsCollectionInput | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // Bare numeric user ID
+  if (/^\d{1,12}$/.test(trimmed)) {
+    return { userid: trimmed };
+  }
+
+  // Extract URL from BBCode [url=...] if pasted that way
+  const bbUrlMatch = trimmed.match(/\[url=([^\]]+)\]/i);
+  const candidate = bbUrlMatch?.[1] ? bbUrlMatch[1].trim() : trimmed;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (!isAllowedCsHost(parsed.hostname)) return null;
+
+  const qUser = parsed.searchParams.get("userid") ?? parsed.searchParams.get("u");
+  const qGroup = parsed.searchParams.get("groupid");
+  if (qUser && /^\d{1,12}$/.test(qUser)) {
+    return qGroup && /^\d{1,12}$/.test(qGroup)
+      ? { userid: qUser, groupid: qGroup }
+      : { userid: qUser };
+  }
+
+  const pathMatch = parsed.pathname.match(/^\/(?:items\/collection|archive\/wishlist)\/(\d{1,12})(?:\/|$)/i);
+  if (pathMatch?.[1]) {
+    return { userid: pathMatch[1] };
+  }
+
+  return null;
+}
+
+/**
+ * Builds the Worker URL to fetch a parsed JSON page of a public Chicken Smoothie pet group.
+ */
+export function buildCsGroupPageRelayUrl(
+  relayBase: string,
+  params: { userid: string; groupid?: string; pageStart?: number; pageSize?: number },
+): string | null {
+  const base = normalizeRelayUrl(relayBase);
+  if (!base) return null;
+  if (!/^\d{1,12}$/.test(params.userid)) return null;
+  if (params.groupid && !/^\d{1,12}$/.test(params.groupid)) return null;
+
+  const url = new URL(`${base}/cs/group-page`);
+  url.searchParams.set("userid", params.userid);
+  if (params.groupid) url.searchParams.set("groupid", params.groupid);
+  if (params.pageStart && params.pageStart > 0) url.searchParams.set("pageStart", String(params.pageStart));
+  if (params.pageSize) url.searchParams.set("pageSize", String(Math.max(1, Math.min(100, params.pageSize))));
+  return url.toString();
 }

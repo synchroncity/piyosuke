@@ -1,3 +1,4 @@
+import { parseCsCollectionHtml } from "./csCollection";
 import {
   WORKER_MAX_IMAGE_BYTES,
   WORKER_MAX_REDIRECTS,
@@ -63,6 +64,65 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+
+    // Public Chicken Smoothie pet collection / group listing endpoint
+    if (reqUrl.pathname === "/cs/group-page") {
+      if (request.method !== "GET") {
+        return jsonError(405, "Method not allowed", allowedOrigin);
+      }
+      const userid = (reqUrl.searchParams.get("userid") ?? "").trim();
+      const groupid = (reqUrl.searchParams.get("groupid") ?? "").trim();
+      const pageStartRaw = (reqUrl.searchParams.get("pageStart") ?? "0").trim();
+      const pageSizeRaw = (reqUrl.searchParams.get("pageSize") ?? "100").trim();
+
+      if (!/^\d{1,12}$/.test(userid)) {
+        return jsonError(400, "Invalid Chicken Smoothie userid", allowedOrigin);
+      }
+      if (groupid !== "" && !/^\d{1,12}$/.test(groupid)) {
+        return jsonError(400, "Invalid Chicken Smoothie groupid", allowedOrigin);
+      }
+      if (!/^\d{1,8}$/.test(pageStartRaw) || !/^\d{1,3}$/.test(pageSizeRaw)) {
+        return jsonError(400, "Invalid pagination parameters", allowedOrigin);
+      }
+      const pageStart = Number.parseInt(pageStartRaw, 10);
+      const pageSize = Math.max(1, Math.min(100, Number.parseInt(pageSizeRaw, 10)));
+
+      const csUrl = new URL("https://www.chickensmoothie.com/accounts/viewgroup.php");
+      csUrl.searchParams.set("userid", userid);
+      if (groupid !== "") csUrl.searchParams.set("groupid", groupid);
+      csUrl.searchParams.set("pageSize", String(pageSize));
+      if (pageStart > 0) csUrl.searchParams.set("pageStart", String(pageStart));
+
+      let htmlRes: Response;
+      try {
+        htmlRes = await fetch(csUrl.toString(), {
+          method: "GET",
+          redirect: "manual",
+          headers: {
+            Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+            "User-Agent": "PiyosukeRelay/1.0 (+https://synchroncity.github.io/piyosuke/)",
+          },
+        });
+      } catch {
+        return jsonError(502, "Failed to reach Chicken Smoothie", allowedOrigin);
+      }
+
+      if (htmlRes.status >= 300 && htmlRes.status < 400) {
+        return jsonError(403, "That Chicken Smoothie pet group requires login or is private", allowedOrigin);
+      }
+      if (!htmlRes.ok) {
+        return jsonError(htmlRes.status === 404 ? 404 : 502, `Chicken Smoothie returned HTTP ${htmlRes.status}`, allowedOrigin);
+      }
+
+      const html = await htmlRes.text();
+      const parsed = parseCsCollectionHtml(html, userid, groupid, pageStart);
+      const headers = corsHeaders(allowedOrigin);
+      headers.set("Content-Type", "application/json; charset=utf-8");
+      headers.set("Cache-Control", "public, max-age=120");
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(JSON.stringify(parsed), { status: 200, headers });
+    }
+
     const initialCheck = validateTargetUrl(reqUrl.searchParams.get("url"));
     if (!initialCheck.ok) {
       return jsonError(initialCheck.status, initialCheck.error, allowedOrigin);
