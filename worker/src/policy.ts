@@ -77,7 +77,7 @@ export function validateTargetUrl(raw: string | null, allowHttpUpgrade = false):
 
 /**
  * Checks an Origin header against comma-separated allowed origins.
- * Supports exact origins (e.g. `https://bowertree.github.io`) and localhost wildcards (`http://localhost:*`).
+ * Supports exact origins (e.g. `https://synchroncity.github.io`) and localhost wildcards (`http://localhost:*`).
  */
 export function resolveAllowedOrigin(
   requestOrigin: string | null,

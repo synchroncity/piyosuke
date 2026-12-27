@@ -197,11 +197,11 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
   });
 
   test("resolveAllowedOrigin restricts to configured origins and localhost wildcard", () => {
-    const cfg = "https://bowertree.github.io,http://localhost:*,http://127.0.0.1:*";
-    expect(resolveAllowedOrigin("https://bowertree.github.io", cfg)).toBe("https://bowertree.github.io");
+    const cfg = "https://synchroncity.github.io,http://localhost:*,http://127.0.0.1:*";
+    expect(resolveAllowedOrigin("https://synchroncity.github.io", cfg)).toBe("https://synchroncity.github.io");
     expect(resolveAllowedOrigin("http://localhost:5173", cfg)).toBe("http://localhost:5173");
     expect(resolveAllowedOrigin("http://127.0.0.1:4123", cfg)).toBe("http://127.0.0.1:4123");
-    expect(resolveAllowedOrigin("https://bowertree.github.io.evil.com", cfg)).toBeNull();
+    expect(resolveAllowedOrigin("https://synchroncity.github.io.evil.com", cfg)).toBeNull();
     expect(resolveAllowedOrigin("https://evil.com", cfg)).toBeNull();
   });
 
@@ -231,12 +231,12 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
       const rPreflight = await worker.fetch(
         new Request("https://relay.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Fpet%2F1.png", {
           method: "OPTIONS",
-          headers: { Origin: "https://bowertree.github.io" },
+          headers: { Origin: "https://synchroncity.github.io" },
         }),
         {},
       );
       expect(rPreflight.status).toBe(204);
-      expect(rPreflight.headers.get("Access-Control-Allow-Origin")).toBe("https://bowertree.github.io");
+      expect(rPreflight.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
 
       // 3. Redirect to disallowed external host -> 403 (SSRF / open-redirect guard)
       globalThis.fetch = (async () =>
@@ -247,7 +247,7 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
 
       const rBadRedirect = await worker.fetch(
         new Request("https://relay.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Fpet%2F1.png", {
-          headers: { Origin: "https://bowertree.github.io" },
+          headers: { Origin: "https://synchroncity.github.io" },
         }),
         {},
       );
@@ -274,12 +274,12 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
 
       const rOk = await worker.fetch(
         new Request("https://relay.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Fpet%2F1.png", {
-          headers: { Origin: "https://bowertree.github.io" },
+          headers: { Origin: "https://synchroncity.github.io" },
         }),
         {},
       );
       expect(rOk.status).toBe(200);
-      expect(rOk.headers.get("Access-Control-Allow-Origin")).toBe("https://bowertree.github.io");
+      expect(rOk.headers.get("Access-Control-Allow-Origin")).toBe("https://synchroncity.github.io");
       expect(rOk.headers.get("X-Content-Type-Options")).toBe("nosniff");
       const outBytes = new Uint8Array(await rOk.arrayBuffer());
       expect(Array.from(outBytes)).toEqual(Array.from(SAMPLE_PNG_BYTES));
@@ -293,7 +293,7 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
 
       const rHtml = await worker.fetch(
         new Request("https://relay.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Foekaki%2F1", {
-          headers: { Origin: "https://bowertree.github.io" },
+          headers: { Origin: "https://synchroncity.github.io" },
         }),
         {},
       );
@@ -311,7 +311,7 @@ describe("worker — Cloudflare CORS relay security policy & fetch handler", () 
 
       const rTooBig = await worker.fetch(
         new Request("https://relay.workers.dev/?url=https%3A%2F%2Fwww.chickensmoothie.com%2Fpet%2Fhuge.png", {
-          headers: { Origin: "https://bowertree.github.io" },
+          headers: { Origin: "https://synchroncity.github.io" },
         }),
         {},
       );

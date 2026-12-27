@@ -9,13 +9,13 @@ Flow:
      a. Converts losslessly to PNG (preserves exact Oekaki hex codes).
      b. Base64-encodes (no line breaks) and counts characters.
      c. If <= 1,500,000 chars (~1.1 MB PNG, covers CS Oekaki & pets):
-        URL-encodes and opens `https://bowertree.github.io/piyosuke/#img=<encoded>`
+        URL-encodes and opens `https://synchroncity.github.io/piyosuke/#img=<encoded>`
         -> Piyosuke decodes locally from the URL fragment with zero extra taps and zero server.
      d. Otherwise (very large screenshot):
-        Copies lossless PNG to clipboard and opens `https://bowertree.github.io/piyosuke/?from=shortcut`
+        Copies lossless PNG to clipboard and opens `https://synchroncity.github.io/piyosuke/?from=shortcut`
         -> Piyosuke shows a one-tap "Load Shared Image" banner.
    - Otherwise (shared a Chicken Smoothie URL instead of image bytes):
-     URL-encodes the input URL and opens `https://bowertree.github.io/piyosuke/#url=<encoded>`.
+     URL-encodes the input URL and opens `https://synchroncity.github.io/piyosuke/#url=<encoded>`.
 """
 
 import os
@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BASE_URL = "https://bowertree.github.io/piyosuke/"
+BASE_URL = "https://synchroncity.github.io/piyosuke/"
 MAX_HASH_B64_CHARS = 1_500_000
 
 # Stable deterministic UUIDs so rebuilds stay clean and diffable

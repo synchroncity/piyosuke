@@ -10,7 +10,7 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
 }
 
-const DEFAULT_ALLOWED_ORIGINS = "https://bowertree.github.io,http://localhost:*,http://127.0.0.1:*";
+const DEFAULT_ALLOWED_ORIGINS = "https://synchroncity.github.io,http://localhost:*,http://127.0.0.1:*";
 
 function corsHeaders(allowedOrigin: string | null): Headers {
   const headers = new Headers();
@@ -77,7 +77,7 @@ export default {
         redirect: "manual",
         headers: {
           Accept: "image/png,image/webp,image/jpeg,image/gif;q=0.9,*/*;q=0.1",
-          "User-Agent": "PiyosukeRelay/1.0 (+https://bowertree.github.io/piyosuke/)",
+          "User-Agent": "PiyosukeRelay/1.0 (+https://synchroncity.github.io/piyosuke/)",
         },
       });
 
