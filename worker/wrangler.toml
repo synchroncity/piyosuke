@@ -8,3 +8,7 @@ ALLOWED_ORIGINS = "https://synchroncity.github.io,http://localhost:*,http://127.
 [[kv_namespaces]]
 binding = "SYNC_KV"
 id = "e0ffd75d54984e92b281115d965e6467"
+
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "piyosuke_events"

@@ -35,6 +35,8 @@ jobs:
           bun run typecheck
 
       - name: Build production bundle
+        env:
+          CF_WEB_ANALYTICS_TOKEN: ${{ vars.CF_WEB_ANALYTICS_TOKEN }}
         run: bun run build
 
       - name: Setup Pages

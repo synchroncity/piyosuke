@@ -49,6 +49,7 @@ import {
 } from "./core/library.ts";
 import { contrastInk, parseHex, rgbToHex, rgbToOklab, type RGB } from "./core/oklab.ts";
 import { renderPaletteCardCanvas } from "./core/paletteCard.ts";
+import { sendAnonymousMetric, type MetricEventName } from "./core/telemetry.ts";
 import { runEncryptedSync } from "./core/syncClient.ts";
 import {
   deriveSyncKeys,
@@ -256,6 +257,8 @@ class PiyosukeApp {
   private syncCodeVisible = false;
   private syncInFlight = false;
   private syncDebounceTimer: number | null = null;
+  private copyMetricSent = false;
+  private colorBarMetricSent = false;
 
   private elDurabilityText!: HTMLElement;
   private elQuickBackupBtn!: HTMLButtonElement;
@@ -319,6 +322,11 @@ class PiyosukeApp {
     void this.requestPersistentStorage();
     void this.loadLibraryFromDb();
     void this.handleInboundHandoff();
+    this.track("app_open");
+  }
+
+  private track(event: MetricEventName, count = 1): void {
+    sendAnonymousMetric(this.relayUrl || DEFAULT_RELAY_URL, event, count);
   }
 
   private loadDurabilityState(): void {
@@ -1183,6 +1191,10 @@ class PiyosukeApp {
     }
     if (mode === "companion") {
       this.syncCompanionRefView();
+      if (!this.colorBarMetricSent) {
+        this.colorBarMetricSent = true;
+        this.track("open_color_bar");
+      }
     }
     this.renderAll();
   }
@@ -1311,6 +1323,7 @@ class PiyosukeApp {
         this.activeSourceUrl = targetImageUrl;
       }
       await this.loadImageFile(blob, target, resolvedName);
+      this.track("cs_url_load");
       this.elUrlLoaderStatus.classList.remove("is-error");
       this.syncRelayUi();
       this.setUrlLoaderOpen(false);
@@ -1461,6 +1474,7 @@ class PiyosukeApp {
         this.companionHighlightOwner = null;
         this.companionHighlightSwatchId = null;
         this.runExtraction();
+        this.track("extract_image");
         if (this.wipImage) this.runComparison();
         if (this.mode === "companion") this.syncCompanionRefView();
         this.showToast(`Loaded ${name} (${loaded.width}×${loaded.height})`);
@@ -1469,6 +1483,7 @@ class PiyosukeApp {
         this.wipRoiDisplay = null;
         this.peekRefInCompare = false;
         this.runComparison();
+        this.track("check_art");
         this.showToast(`Loaded drawing ${name} (${loaded.width}×${loaded.height})`);
       }
       this.syncCanvasImage();
@@ -1495,6 +1510,7 @@ class PiyosukeApp {
       this.activeSourceUrl = undefined;
       this.lockedHighlightOwner = null;
       this.runExtraction();
+      this.track("extract_demo");
       if (this.wipImage) this.runComparison();
       this.syncCanvasImage();
       this.renderAll();
@@ -1904,6 +1920,7 @@ class PiyosukeApp {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.track("aco_download", colors.length);
     this.showToast(`Saved ${colors.length} Oekaki swatches (.aco)`);
   }
 
@@ -1925,6 +1942,10 @@ class PiyosukeApp {
   }
 
   private async copyText(text: string, message: string): Promise<void> {
+    if (!this.copyMetricSent) {
+      this.copyMetricSent = true;
+      this.track("copy_hex");
+    }
     try {
       await navigator.clipboard.writeText(text);
       this.showToast(message);
@@ -2672,6 +2693,7 @@ class PiyosukeApp {
     this.library = await this.libraryDb.listCharacters();
     this.elSaveCharPanel.classList.add("hidden");
     this.markLibraryChanged();
+    this.track("save_character");
     this.renderAll();
     this.showToast(existing ? `Updated “${saved.name}” in My Pets` : `Saved “${saved.name}” to My Pets`);
   }
@@ -3151,6 +3173,7 @@ class PiyosukeApp {
       this.setCsCollectionStatus(`${prefix}: ${summaryParts.join(" · ")}.`, imported === 0 && failed > 0);
       if (imported > 0) {
         this.markLibraryChanged();
+        this.track("cs_collection_import", imported);
         this.showToast(`Imported ${imported} Chicken Smoothie pet${imported === 1 ? "" : "s"} into My Pets`);
       }
     }
@@ -3443,6 +3466,7 @@ class PiyosukeApp {
     localStorage.setItem(SYNC_CODE_STORAGE_KEY, freshCode);
     this.renderSyncPanel();
     this.renderDurabilityBar();
+    this.track("sync_create");
     await this.performSync(false);
   }
 
@@ -3460,6 +3484,7 @@ class PiyosukeApp {
     this.elSyncCodeInput.value = "";
     this.renderSyncPanel();
     this.renderDurabilityBar();
+    this.track("sync_connect");
     await this.performSync(false);
   }
 
@@ -3689,6 +3714,7 @@ class PiyosukeApp {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+    this.track("palette_card_png");
     this.showToast(`Saved Color Sheet Image for “${title}”`);
   }
 

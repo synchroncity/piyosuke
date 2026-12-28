@@ -5,11 +5,13 @@ import {
   resolveAllowedOrigin,
   validateTargetUrl,
 } from "./policy";
+import { handleMetricEventRequest, type AnalyticsEngineDataset } from "./metrics";
 import { handleSyncVaultRequest, type SyncKvNamespace } from "./syncVault";
 
 export interface Env {
   ALLOWED_ORIGINS?: string;
   SYNC_KV?: SyncKvNamespace;
+  ANALYTICS?: AnalyticsEngineDataset;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = "https://synchroncity.github.io,http://localhost:*,http://127.0.0.1:*";
@@ -20,7 +22,7 @@ function corsHeaders(allowedOrigin: string | null): Headers {
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
     headers.set("Vary", "Origin");
   }
-  headers.set("Access-Control-Allow-Methods", "GET, HEAD, PUT, OPTIONS");
+  headers.set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, OPTIONS");
   headers.set("Access-Control-Allow-Headers", "Content-Type, X-Sync-Token, If-Match-Rev");
   headers.set("Access-Control-Max-Age", "86400");
   return headers;
@@ -62,6 +64,11 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+
+    // Cookie-free, anonymous feature usage counter (zero IPs, zero user IDs, zero PII)
+    if (reqUrl.pathname === "/event") {
+      return handleMetricEventRequest(request, env.ANALYTICS, corsHeaders(allowedOrigin));
+    }
 
     // End-to-end encrypted cross-device sync vault endpoint (server only ever sees ciphertext)
     if (reqUrl.pathname.startsWith("/sync/")) {

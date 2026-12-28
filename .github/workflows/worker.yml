@@ -29,7 +29,7 @@ jobs:
 
       - name: Test & typecheck Worker
         run: |
-          bun test tests/import.test.ts tests/sync.test.ts
+          bun test tests/import.test.ts tests/sync.test.ts tests/metrics.test.ts
           bun ./node_modules/typescript/bin/tsc -p worker/tsconfig.json --noEmit
 
       - name: Deploy Worker to Cloudflare

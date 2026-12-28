@@ -23,10 +23,9 @@ if (!result.success) {
   process.exit(1);
 }
 
-// 2. Copy static web / PWA files
+// 2. Copy static web / PWA files (inject optional Cloudflare Web Analytics beacon into hosted index.html only)
 await cp(path.join(root, "src/styles.css"), path.join(distDir, "styles.css"));
 for (const file of [
-  "index.html",
   "manifest.webmanifest",
   "sw.js",
   "icon.svg",
@@ -37,13 +36,23 @@ for (const file of [
   await cp(path.join(publicDir, file), path.join(distDir, file));
 }
 
-// 3. Emit single-file standalone HTML (download & open anywhere with zero server)
+// 3. Emit hosted index.html (with optional cookie-free CF Web Analytics) and standalone HTML
 const [html, css, js, iconSvg] = await Promise.all([
   readFile(path.join(publicDir, "index.html"), "utf8"),
   readFile(path.join(root, "src/styles.css"), "utf8"),
   readFile(path.join(distDir, "app.js"), "utf8"),
   readFile(path.join(publicDir, "icon.svg"), "utf8"),
 ]);
+
+const cfBeaconToken = (process.env.CF_WEB_ANALYTICS_TOKEN ?? "").trim();
+const hasValidCfBeacon = /^[a-f0-9]{16,64}$/i.test(cfBeaconToken);
+const hostedHtml = hasValidCfBeacon
+  ? html.replace(
+      /<\/body>/i,
+      `    <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${cfBeaconToken}"}'></script>\n  </body>`,
+    )
+  : html;
+await writeFile(path.join(distDir, "index.html"), hostedHtml, "utf8");
 
 const inlineIconHref = `data:image/svg+xml;base64,${Buffer.from(iconSvg, "utf8").toString("base64")}`;
 
@@ -63,5 +72,5 @@ const standalonePath = path.join(distDir, "piyosuke-standalone.html");
 await writeFile(standalonePath, standalone, "utf8");
 
 console.log(
-  `Built dist/ (app.js: ${(js.length / 1024).toFixed(1)} KB, piyosuke-standalone.html: ${(standalone.length / 1024).toFixed(1)} KB)`,
+  `Built dist/ (app.js: ${(js.length / 1024).toFixed(1)} KB, piyosuke-standalone.html: ${(standalone.length / 1024).toFixed(1)} KB, cfWebAnalytics: ${hasValidCfBeacon ? "on" : "off"})`,
 );
